@@ -13,7 +13,8 @@ import { globalFleetOrchestrator } from '../runtime/fleet_orchestrator.ts';
 import { globalWorktreeManager } from '../runtime/worktree_manager.ts';
 import { globalRepoLeaseManager } from '../runtime/repo_lease.ts';
 import { globalAccountPool } from '../core/account_pool.ts';
-import { publishSchema, updateSchema, patchSchema, deleteSchema, publishUI, updateUI, patchUI, deleteUI, readUI, readUIActions, readUIState, uiText } from '../features/intelligent_ui/index.ts';
+import { deleteSchema, publishUI, updateUI, patchUI, deleteUI, readUI, readUIActions, readUIState, uiText, UIError } from '../features/intelligent_ui/index.ts';
+import { parsePublishDsl, parsePatchDsl, DSL_HELP } from '../features/intelligent_ui/dsl.ts';
 
 function formatTokens(n: any): string {
   const v = Number(n) || 0;
@@ -114,17 +115,45 @@ export async function startMcpServer(): Promise<void> {
       structuredContent: { document: doc, path: uiPath, url }
     };
   };
-  server.tool('ui_publish', 'Publish a visual answer (cards, table, chart, form, diagram) in Observatory. Use for comparisons or interactive answers. Include the actual agent and taskId/sessionId when known. Returns a browser path and terminal summary; no JavaScript or HTML.', publishSchema.shape, async input => {
-    try { return uiResult(publishUI(globalSqlite, input)); }
-    catch (e) { return { isError: true, content: [{ type: 'text', text: String((e as Error).message) }] }; }
+  // Tek görsel araç: yayın ve güncelleme aynı kompakt DSL ile (JSON şeması yerine satır tabanlı).
+  server.tool('ui', [
+    'Publish or update a visual answer in Observatory with a compact line-based DSL.',
+    'Use for comparisons, numbers, diagrams and interactive forms. Include the real agent and taskId/sessionId when known.',
+    'Provide `id` + `expectedRevision` to update an existing answer; `id` alone publishes with that fixed ID (409 if it exists); omit both for a generated ID.',
+    'No JavaScript or HTML is executed; the server validates and renders.',
+    'DSL:',
+    DSL_HELP
+  ].join('\n'), {
+    agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'hermes', 'ollama']),
+    taskId: z.string().min(1).max(200).optional(),
+    sessionId: z.string().min(1).max(200).optional(),
+    id: z.string().min(1).max(100).regex(/^[\w.-]+$/).optional(),
+    expectedRevision: z.number().int().positive().optional(),
+    dsl: z.string().min(1).max(24000)
+  }, async input => {
+    try {
+      const spec = parsePublishDsl(input.dsl);
+      if (input.id && input.expectedRevision) {
+        return uiResult(updateUI(globalSqlite, { id: input.id, expectedRevision: input.expectedRevision, spec }));
+      }
+      return uiResult(publishUI(globalSqlite, { id: input.id, agent: input.agent, taskId: input.taskId, sessionId: input.sessionId, spec }));
+    } catch (e) { return { isError: true, content: [{ type: 'text' as const, text: String((e as Error).message) }] }; }
   });
-  server.tool('ui_update', 'Replace a visual answer with a complete validated snapshot. expectedRevision prevents lost updates. Read latest state on conflict; retain stable block IDs.', updateSchema.shape, async input => {
-    try { return uiResult(updateUI(globalSqlite, input)); }
-    catch (e) { return { isError: true, content: [{ type: 'text', text: String((e as Error).message) }] }; }
-  });
-  server.tool('ui_patch', 'Apply ordered add/replace/remove block operations to an existing visual answer. Send only changed blocks; untouched blocks and form drafts stay in place. expectedRevision prevents lost updates.', patchSchema.shape, async input => {
-    try { return uiResult(patchUI(globalSqlite, input)); }
-    catch (e) { return { isError: true, content: [{ type: 'text', text: String((e as Error).message) }] }; }
+  server.tool('ui_patch', [
+    'Patch blocks of an existing visual answer with DSL ops; untouched blocks and form drafts stay in place.',
+    'Ops: `add <block>`, `replace <blockId> <block>`, `remove <blockId>`.',
+    'expectedRevision prevents lost updates.'
+  ].join('\n'), {
+    id: z.string().min(1).max(100).regex(/^[\w.-]+$/),
+    expectedRevision: z.number().int().positive(),
+    dsl: z.string().min(1).max(24000)
+  }, async input => {
+    try {
+      const current = globalSqlite.withReadTransaction(db => readUI(db, input.id));
+      if (!current) throw new UIError('UI not found', 404);
+      const ops = parsePatchDsl(input.dsl, current.spec.blocks.length);
+      return uiResult(patchUI(globalSqlite, { id: input.id, expectedRevision: input.expectedRevision, ops }));
+    } catch (e) { return { isError: true, content: [{ type: 'text' as const, text: String((e as Error).message) }] }; }
   });
   server.tool('ui_delete', 'Permanently remove a visual answer. Requires expectedRevision from ui_read. Prior document payloads are redacted and form actions are deleted; a tombstone event remains and the ID stays reserved. Unrelated task history is not affected.', deleteSchema.shape, async input => {
     try { const result = deleteUI(globalSqlite, input); return { content: [{ type: 'text' as const, text: `UI deleted: ${result.id}` }], structuredContent: result }; }

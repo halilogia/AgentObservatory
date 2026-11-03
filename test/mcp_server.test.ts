@@ -40,15 +40,21 @@ transport.stderr?.on('data', () => {});
 try {
   await client.connect(transport);
   const { tools } = await client.listTools();
-  for (const name of ['ui_publish', 'ui_update', 'ui_read']) assert.ok(tools.some(t => t.name === name), name);
-  const visualSpec = { version: 1, title: 'MCP visual', summary: 'Real stdio test', blocks: [{ id: 'card', type: 'card', text: 'Hello' }] };
-  const published = await client.callTool({ name: 'ui_publish', arguments: { id: 'mcp-ui', agent: 'codex', spec: visualSpec } });
+  for (const name of ['ui', 'ui_patch', 'ui_read', 'ui_delete']) assert.ok(tools.some(t => t.name === name), name);
+  assert.ok(!tools.some(t => t.name === 'ui_publish' || t.name === 'ui_update'), 'eski JSON araçları kaldırılmalı');
+  const dsl = 'title: MCP visual\nsummary: Real stdio test\ncard | Merhaba | Gövde | success';
+  const published = await client.callTool({ name: 'ui', arguments: { id: 'mcp-ui', agent: 'codex', dsl } });
   assert.ok(!published.isError, JSON.stringify(published));
   assert.equal((published.structuredContent as any).document.revision, 1);
-  const updated = await client.callTool({ name: 'ui_update', arguments: { id: 'mcp-ui', expectedRevision: 1, spec: { ...visualSpec, summary: 'Updated' } } });
+  assert.equal((published.structuredContent as any).document.spec.blocks[0].text, 'Gövde');
+  const updated = await client.callTool({ name: 'ui', arguments: { id: 'mcp-ui', expectedRevision: 1, agent: 'codex', dsl: dsl.replace('Real stdio test', 'Updated') } });
   assert.equal((updated.structuredContent as any).document.revision, 2);
-  const stale = await client.callTool({ name: 'ui_update', arguments: { id: 'mcp-ui', expectedRevision: 1, spec: visualSpec } });
+  const stale = await client.callTool({ name: 'ui', arguments: { id: 'mcp-ui', expectedRevision: 1, agent: 'codex', dsl } });
   assert.equal(stale.isError, true);
+  const patched = await client.callTool({ name: 'ui_patch', arguments: { id: 'mcp-ui', expectedRevision: 2, dsl: 'add table | Tablo | A; B\nrow | 1; 2' } });
+  assert.ok(!patched.isError, JSON.stringify(patched));
+  assert.equal((patched.structuredContent as any).document.revision, 3);
+  assert.equal((patched.structuredContent as any).document.spec.blocks.length, 2);
   const read = await client.callTool({ name: 'ui_read', arguments: { id: 'mcp-ui' } });
   assert.equal((read.structuredContent as any).document.spec.summary, 'Updated');
   for (const name of ['run_agent', 'start_task']) {
