@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts inspect <taskId>        - Tek bir görevin tüm olaylarını gösterir');
     console.log('  node --experimental-strip-types src/cli.ts mcp                     - Antigravity MCP sunucu modu');
     console.log('  node --experimental-strip-types src/cli.ts web [--port 8788]       - Sohbet arayüzü (model seçici: Claude Code, Codex, OpenCode, agy)');
-    console.log('  node --experimental-strip-types src/cli.ts ingest [--follow] [--sources claude,codex,opencode,agy,commandcode] [--backfill] - Elle başlatılan oturumları (Tier 3) olay deposuna ekler');
+    console.log('  node --experimental-strip-types src/cli.ts ingest [--follow] [--sources claude,codex,opencode,agy,commandcode,cline] [--backfill] - Elle başlatılan oturumları (Tier 3) olay deposuna ekler');
     console.log('  node --experimental-strip-types src/cli.ts chat [taskId|latest] [--follow] [--skin X] - Oturumu ajanın CLI görünümünde gösterir');
     console.log('  node --experimental-strip-types src/cli.ts doctor [--live]        - Kurulu ajanları ve (--live) gerçek yanıtı denetler');
     console.log('  node --experimental-strip-types src/cli.ts serve [--port 8787]     - Olayları HTTP + SSE ile yayınlar');
