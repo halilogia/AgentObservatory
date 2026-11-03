@@ -94,6 +94,9 @@ export class AgentRunner {
     // Repo lease: aynı depoda ikinci yazar varsa görev izole worktree'de çalışır.
     let effectiveCwd = validatedCwd;
     let leaseMode: string = 'none';
+    let leaseId: string | null = null;
+    let leaseBranch: string | null = null;
+    let leaseWorktree: string | null = null;
     if (options.repoLease !== 'off') {
       const decision = globalRepoLeaseManager.beginTask({
         repoPath: validatedCwd,
@@ -106,6 +109,9 @@ export class AgentRunner {
       }
       effectiveCwd = decision.cwd;
       leaseMode = decision.mode;
+      leaseId = decision.lease?.leaseId ?? null;
+      leaseBranch = decision.lease?.branch ?? null;
+      leaseWorktree = decision.lease?.worktreePath ?? null;
     }
 
     const prepared = this.accountPool.prepareAccountForTask(adapter.name, options.account);
@@ -117,6 +123,11 @@ export class AgentRunner {
       effort: options.effort,
       model: options.model
     });
+
+    // Ajan süreci lease kimliğini taşır: git kapısı bu süreçten gelen commit'i kendi yazımı sayar.
+    if (leaseId) {
+      cmd.env = { ...cmd.env, OBSERVATORY_TASK_ID: taskId, OBSERVATORY_LEASE_ID: leaseId };
+    }
     cmd.env = Object.assign({}, cmd.env, prepared.env);
 
     autoLaunchTui();
@@ -164,7 +175,7 @@ export class AgentRunner {
         tier: 1,
         type: 'task.started',
         data: { prompt, cwd: cmd.cwd, model: effectiveModel, timeoutSeconds, pid: child.pid,
-          leaseMode,
+          leaseMode, leaseId, leaseBranch, leaseWorktree,
           executionPolicy: { sandbox: options.sandbox ?? null, dangerouslySkipPermissions: options.dangerouslySkipPermissions === true,
             effort: options.effort ?? null, account: prepared.accountName ?? null } },
         parentTaskId: options.parentTaskId

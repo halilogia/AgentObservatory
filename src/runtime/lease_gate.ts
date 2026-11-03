@@ -96,6 +96,11 @@ export function evaluateLeaseGate(options: {
     const pid = store.getTaskPid(writer.taskId);
     const alive = pid ? pidAlive(pid) : false;
 
+    // Lease sahibi ajanın kendi commit'i engellenmez: runner sürece kimliği env ile taşır.
+    if (env.OBSERVATORY_LEASE_ID === writer.leaseId || env.OBSERVATORY_TASK_ID === writer.taskId) {
+      return { decision: 'allow', repoPath, reason: `Lease sahibi süreç (${writer.taskId}); kendi yazımı.`, writer, writerAlive: alive, degraded: false };
+    }
+
     if (writer.status === 'quarantined') {
       return {
         decision: 'warn',

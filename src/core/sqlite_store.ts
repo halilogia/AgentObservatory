@@ -1143,11 +1143,17 @@ export class SqliteStore {
     const limit = options.limit ?? 50;
     const includeReleased = options.includeReleased === true;
     const statusClause = includeReleased ? '' : " AND status IN ('active','quarantined')";
-    const rows = options.repoPath
-      ? this.prep(`SELECT * FROM repo_leases WHERE repo_path = ?${statusClause} ORDER BY acquired_at DESC LIMIT ?`)
-          .all(canonicalRepoPath(options.repoPath), limit)
-      : this.prep(`SELECT * FROM repo_leases WHERE 1=1${statusClause} ORDER BY acquired_at DESC LIMIT ?`)
-          .all(limit);
+    let rows: any[];
+    if (options.repoPath) {
+      // Depo + o deponun worktree'lerindeki lease'ler birlikte listelenir (izole görevler görünür kalsın).
+      const root = canonicalRepoPath(options.repoPath);
+      const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+      rows = this.prep(`SELECT * FROM repo_leases
+        WHERE (repo_path = ? OR substr(repo_path, 1, ?) = ?)${statusClause}
+        ORDER BY acquired_at DESC LIMIT ?`).all(root, prefix.length, prefix, limit);
+    } else {
+      rows = this.prep(`SELECT * FROM repo_leases WHERE 1=1${statusClause} ORDER BY acquired_at DESC LIMIT ?`).all(limit);
+    }
     return (rows as any[]).map((r) => this.rowToRepoLease(r));
   }
 }

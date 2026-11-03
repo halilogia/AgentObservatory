@@ -46,6 +46,12 @@ test('repo lease: ikinci yazar git deposunda otomatik worktree alir, git olmayan
     assert.equal(forced.granted, false);
     assert.equal(forced.blockedBy?.taskId, 'task_a');
 
+    // repo_status/listRepoLeases ana depo + worktree lease'lerini birlikte görmeli.
+    const leases = store.listRepoLeases({ repoPath: repo });
+    assert.deepEqual(leases.map((l) => l.taskId).sort(), ['task_a', 'task_b']);
+    assert.equal(leases.find((l) => l.taskId === 'task_b')?.mode, 'worktree');
+    assert.equal(manager.repoStatus(repo).leases.length, 2);
+
     // Git olmayan klasorde ikinci yazar reddedilir (izolasyon mumkun degil).
     const plain = path.join(tempRoot, 'plain');
     fs.mkdirSync(plain);

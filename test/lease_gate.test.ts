@@ -48,6 +48,10 @@ test('lease gate: canlı yazar engellenir, ölü/quarantined uyarır, baypas edi
     const dead = evaluateLeaseGate({ repoPath: repo, store, pidAlive: () => false });
     assert.equal(dead.decision, 'warn', 'süreç ölüyse yalnızca uyarır');
 
+    // Lease sahibi ajanın kendi commit'i geçer, başka görev kimliği geçmez.
+    assert.equal(evaluateLeaseGate({ repoPath: repo, store, env: { OBSERVATORY_TASK_ID: 'task_live' } }).decision, 'allow');
+    assert.equal(evaluateLeaseGate({ repoPath: repo, store, env: { OBSERVATORY_LEASE_ID: 'baska-lease' } }).decision, 'block');
+
     assert.equal(evaluateLeaseGate({ repoPath: repo, store, env: { OBSERVATORY_LEASE_BYPASS: '1' } }).decision, 'allow');
     assert.equal(evaluateLeaseGate({ repoPath: repo, store, env: { OBSERVATORY_LEASE_GATE: 'off' } }).decision, 'allow');
 
