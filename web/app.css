@@ -1565,43 +1565,51 @@ select.addin { appearance: auto; }
 }
 
 /* çalışma durum kartı: Elia Kuratli Agent Status Component */
-.runcard { width: 100%; max-width: 760px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); overflow: hidden; transition: all 0.2s ease; }
+.runcard { width: 100%; max-width: 760px; background: var(--surface); border: 1px solid var(--border); border-radius: 26px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.14); overflow: hidden; transition: box-shadow .2s ease; }
+:root[data-theme="dark"] .runcard { background: #141416; border-color: rgba(255, 255, 255, 0.08); }
 .runcard[hidden] { display: none; }
-.runcard.open { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
-.rc-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; text-align: left; }
+.runcard.open { box-shadow: 0 22px 54px rgba(0, 0, 0, 0.2); }
+.rc-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
 .rc-head-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.rc-spin { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--c, var(--accent)); animation: rcspin .9s linear infinite; }
-.rc-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rc-avatar { position: relative; width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c, var(--accent)) 16%, transparent); color: var(--c, var(--accent)); }
+.rc-avatar::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--c, var(--accent)); border-right-color: color-mix(in srgb, var(--c, var(--accent)) 35%, transparent); animation: rcspin .9s linear infinite; }
+.rc-avatar-glyph { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.rc-act { display: inline-flex; color: var(--muted); flex: none; }
+.rc-act svg { width: 17px; height: 17px; }
+.rc-label { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.rc-verb { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-target { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rc-head-right { display: flex; align-items: center; gap: 8px; flex: none; }
-.rc-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 500; }
-.rc-head .chev { transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1); color: var(--muted); }
-.runcard.open .rc-head .chev { transform: rotate(180deg); }
-.rc-body { padding: 0 16px 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
-.rc-progress-bar { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.rc-progress-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
-.rc-model-pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--text); border: 1px solid var(--border); }
-.rc-step-count { font-size: 11.5px; color: var(--muted); font-weight: 500; }
-.rc-seg { display: flex; gap: 4px; height: 4px; }
-.rc-seg i { flex: 1; height: 100%; border-radius: 2px; background: var(--sunken); transition: background .2s ease; }
-.rc-seg i.done { background: var(--c, var(--accent)); }
-.rc-seg i.run { background: var(--c, var(--accent)); opacity: .6; animation: blink 1.2s infinite; }
-.rc-list { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
-.rc-step { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 6px; }
+.rc-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; }
+.rc-body { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.rc-progress-bar { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.rc-progress-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.rc-model { font-size: 12.5px; color: var(--muted); }
+.rc-step-count { font-size: 12px; color: var(--muted); font-weight: 500; }
+.rc-seg { display: flex; gap: 5px; height: 4px; }
+.rc-seg i { flex: 1; height: 100%; border-radius: 999px; background: var(--border); overflow: hidden; }
+.rc-seg i b { display: block; height: 100%; width: 0; background: var(--c, var(--accent)); border-radius: 999px; transition: width .45s cubic-bezier(.16, 1, .3, 1); }
+.rc-list { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.rc-step { display: flex; align-items: center; gap: 11px; padding: 6px; border-radius: 8px; }
 .rc-step:hover { background: var(--sunken); }
-.rc-step.run .rc-sum { color: var(--text); font-weight: 500; }
-.rc-ico { width: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); flex: none; font-size: 13px; }
-.rc-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-.rc-dur { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 11.5px; flex: none; }
-.rc-out { margin: 0 0 2px 26px; padding: 4px 8px; background: var(--code-bg); border-radius: 6px; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--muted); overflow: hidden; }
+.rc-ico { width: 18px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+.rc-ico svg { width: 16px; height: 16px; }
+.rc-step.run .rc-ico { color: var(--c, var(--accent)); opacity: .85; }
+.rc-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; }
+.rc-step.run .rc-sum { color: var(--muted); }
+.rc-dur { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 12px; flex: none; }
+.rc-out { margin: 0 0 2px 29px; padding: 4px 8px; background: var(--code-bg); border-radius: 6px; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--muted); overflow: hidden; }
 .rc-out div { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .rc-more { color: var(--faint); }
-.rc-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
-.rc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); transition: all .15s ease; }
-.rc-btn:hover { background: var(--sunken); border-color: var(--border-strong); }
-.rc-btn.stop { color: var(--err); }
-.rc-btn.stop:hover { background: rgba(239, 68, 68, 0.1); border-color: var(--err); }
+.rc-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; padding-top: 4px; }
+.rc-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 12px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border-strong); background: transparent; color: var(--text); transition: background .15s ease, border-color .15s ease; }
+.rc-btn:hover { background: var(--sunken); }
+.rc-btn:disabled { opacity: .45; cursor: default; }
+.rc-btn.stop { color: var(--text); }
+.rc-open { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; border-radius: 8px; }
+.rc-open:hover { color: var(--text); }
 @keyframes rcspin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .rc-spin, .rc-seg i.run { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rc-avatar::after, .rc-seg i b { animation: none; transition: none; } }
 
 #officeBtn { display: inline-flex; align-items: center; justify-content: center; font-size: 16px; }
 

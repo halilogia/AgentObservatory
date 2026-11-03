@@ -43,6 +43,8 @@
   const teamById = (id) => ((st.cfg && st.cfg.teams) || []).find((x) => x.id === id);
   const teamOf = (engineId) => { const e = st.cfg && engineById(engineId); return e ? teamById(e.team) : null; };
   const fmtTok = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n));
+  /** Agent Token Observatory kokpiti ayni makinede 8088 portunda kosar. */
+  const analyzerBase = () => location.protocol + '//' + location.hostname + ':8088/';
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* yoksay */ } };
   const saveSettings = () => lsSet('obs-web', JSON.stringify({ engine: st.engine, model: st.model, effort: st.effort, cwd: st.cwd, project: st.project, team: st.team }));
@@ -1013,7 +1015,8 @@
     { id: 'codex', dot: '🔴', color: '#ef5350', name: 'Codex CLI', role: 'Statik Güvenlik & Red-Team Denetimi', aliases: ['codex'] },
     { id: 'sentinel', dot: '🛡️', color: '#dc2626', name: 'Sentinel', role: 'Güvenlik & Red-Team Ajanı', aliases: ['sentinel', 'security'] },
     { id: 'opencode', dot: '⚫', color: '#8b949e', name: 'OpenCode', role: 'Toplu Veri Motoru & ETL', aliases: ['opencode'] },
-    { id: 'commandcode', dot: ObsSkins.BADGES.commandcode.symbol, color: '#a371f7', name: ObsSkins.BADGES.commandcode.name, role: t('team.siyah'), aliases: ['commandcode'] }
+    { id: 'commandcode', dot: ObsSkins.BADGES.commandcode.symbol, color: '#a371f7', name: ObsSkins.BADGES.commandcode.name, role: t('team.siyah'), aliases: ['commandcode'] },
+  { id: 'cline', dot: ObsSkins.BADGES.cline.symbol, color: '#0ea5e9', name: ObsSkins.BADGES.cline.name, role: t('team.siyah'), aliases: ['cline'] }
   ];
   const HUD_PANELS = { stream: '#hudStream', detail: '#hudDetail', files: '#hudFiles', tasks: '#hudTasks' };
   const HUD_STATUS_RANK = { running: 0, pending: 1 };
@@ -1758,6 +1761,15 @@
       sessionButton.type = 'button';
       sessionButton.onclick = () => loadTermSession({ id: def.actor.sessionId, agent: def.actor.providerId, title: task.prompt, start: task.start, model: task.model });
       panel.appendChild(sessionButton);
+
+      const tokenButton = el('button', 'hud-cwd', 'Token Röntgeni');
+      tokenButton.type = 'button';
+      tokenButton.title = 'Agent Token Observatory: baglam ve budama panelini acar';
+      tokenButton.onclick = () => window.open(
+        analyzerBase() + '?session=' + encodeURIComponent(def.actor.sessionId),
+        '_blank', 'noopener'
+      );
+      panel.appendChild(tokenButton);
     }
     const consoleBlock = el('div', 'hud-block');
     consoleBlock.appendChild(el('div', 'hud-block-title', t('office.console')));
@@ -1818,7 +1830,9 @@
     panel.replaceChildren();
     const head = el('div', 'hud-section-head');
     const left = el('div', 'hud-section-title', 'Görevler ve kararlar');
-    head.append(left, el('span', 'hud-section-note', running ? running + ' etkin · ' + tasks.length + ' toplam' : tasks.length + ' görev'));
+    const totalTokens = tasks.reduce((n, task) => n + (task.tokensIn || 0) + (task.tokensOut || 0), 0);
+    const tokenNote = totalTokens ? ' · ' + fmtTok(totalTokens) + ' token' : '';
+    head.append(left, el('span', 'hud-section-note', (running ? running + ' etkin · ' + tasks.length + ' toplam' : tasks.length + ' görev') + tokenNote));
     panel.appendChild(head);
     if (!tasks.length) {
       panel.appendChild(hudEmpty('📋', 'Henüz görev yok', 'Çalıştırılan görevler durum, süre ve araç sayısıyla burada listelenir.'));
@@ -2399,35 +2413,80 @@
 
   // ---------- çalışma durum kartı (kapalı: tek satır; açık: adımlar + komut çıktısı) ----------
   let runView = null, runTimer = 0;
-  const rcDetail = () => { try { return localStorage.getItem('obs.runDetail') === '1'; } catch { return false; } };
+  const rcDetail = (v) => { try { const p = localStorage.getItem('obs.runDetail'); if (p === null) return !!(v && Date.now() - v.t0 > 1200); return p === '1'; } catch { return true; } };
   const rcSetDetail = (on) => { try { localStorage.setItem('obs.runDetail', on ? '1' : '0'); } catch { /* depolama kapalı */ } };
-  const RC_GLYPH = { term: '$', diff: '~', read: '·', task: '>', generic: '•' };
-  function rcLabel(v) {
+  const RC_ICON = {
+    read: svg('<path d="M9.5 1.5H4.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5z"/><path d="M9.5 1.5V5H13"/>'),
+    search: svg('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/>'),
+    diff: svg('<path d="M11.5 2.5l2 2L6 12l-2.5.5L4 10z"/><path d="M2 14h5"/>'),
+    term: svg('<path d="M3 4l3 3-3 3"/><path d="M8 11h5"/>'),
+    task: svg('<path d="M3 4l2 2 3-3"/><path d="M3 11l2 2 3-3"/><path d="M9 5h4M9 12h4"/>'),
+    test: svg('<path d="M6 2h4"/><path d="M7 2v4l-3.5 6A1.5 1.5 0 0 0 4.8 14h6.4a1.5 1.5 0 0 0 1.3-2L9 6V2"/><path d="M5 11h6"/>'),
+    generic: svg('<circle cx="8" cy="8" r="3"/>'),
+  };
+  function rcStepIcon(s) {
+    const n = String(s.name || '').toLowerCase();
+    if (/test|vitest|jest|pytest|unittest/.test(n)) return RC_ICON.test;
+    if (/grep|glob|search|find|query/.test(n)) return RC_ICON.search;
+    return RC_ICON[s.kind] || RC_ICON.generic;
+  }
+  function rcStepName(s) {
+    let txt = String(s.summary || s.name || '').trim();
+    txt = txt.replace(/^[^A-Za-z0-9_$./\\:-]+/, '');
+    if (/[\\/]/.test(txt)) {
+      const parts = txt.split(/[\\/]+/).filter(Boolean);
+      const base = parts.pop() || txt;
+      const dir = parts.pop();
+      return dir ? dir + '/' + base : base;
+    }
+    return txt.replace(/^\$\s+/, '');
+  }
+  function rcStepText(s, running) {
+    const name = String(s.name || '').toLowerCase();
+    const base = rcStepName(s);
+    let verb;
+    if (/test|vitest|jest|pytest|unittest/.test(name)) verb = running ? t('rc.verbTesting') : t('rc.verbTested');
+    else if (/grep|glob|search|find|query/.test(name)) verb = running ? t('rc.verbSearching') : t('rc.verbSearched');
+    else if (s.kind === 'diff') verb = running ? t('rc.verbEditing') : t('rc.verbEdited');
+    else if (s.kind === 'term') verb = running ? t('rc.verbRunning') : t('rc.verbRan');
+    else if (s.kind === 'task') verb = t('rc.verbTask');
+    else if (s.kind === 'read') verb = running ? t('rc.verbReading') : t('rc.verbRead');
+    else verb = t('rc.verbTool');
+    return base ? verb + ' · ' + base : verb;
+  }
+  function rcHeadInfo(v) {
     const tr = ObsRunCard.trailing(v.steps);
-    if (v.rec && v.rec.subRun) return ObsSubagents.text('live', I18N.language, { n: v.rec.subRun }); // canlı oturumda çalışan alt ajan sayısı
-    if (!tr.kind) return t('rc.start');
-    return tr.kind === 'read' ? t('rc.read', { count: tr.count }) : t('rc.' + tr.kind);
+    if (v.rec && v.rec.subRun) return { kind: 'task', text: ObsSubagents.text('live', I18N.language, { n: v.rec.subRun }), target: '' };
+    if (!tr.kind) return { kind: 'generic', text: t('rc.start'), target: '' };
+    const last = v.steps[v.steps.length - 1] || {};
+    const text = tr.kind === 'read' ? t('rc.read', { count: tr.count }) : t('rc.' + tr.kind);
+    const target = tr.kind === 'read' ? '' : rcStepName(last).slice(0, 48);
+    return { kind: last.kind || tr.kind, text, target };
   }
   function renderRunCard() {
     const box = $('#runCard'); const v = runView;
     if (!v || v.done) { box.hidden = true; box.replaceChildren(); if (runTimer) { clearInterval(runTimer); runTimer = 0; } return; }
     if (!runTimer) runTimer = setInterval(renderRunCard, 1000);
-    const detail = rcDetail(); const now = Date.now();
+    const detail = rcDetail(v); const now = Date.now();
     box.hidden = false; box.style.setProperty('--c', v.rec.color || 'var(--accent)'); box.classList.toggle('open', detail);
 
+    const info = rcHeadInfo(v);
     const head = el('button', 'rc-head'); head.type = 'button'; head.title = t('rc.toggle'); head.setAttribute('aria-expanded', String(detail));
     const hLeft = el('div', 'rc-head-left');
-    const spin = el('span', 'rc-spin');
-    const lbl = el('span', 'rc-label', rcLabel(v));
-    hLeft.append(spin, lbl);
+    const avatar = el('span', 'rc-avatar');
+    avatar.appendChild(el('span', 'rc-avatar-glyph', String(engineLabel(v.rec) || 'A').charAt(0)));
+    const act = el('span', 'rc-act'); act.innerHTML = rcStepIcon({ kind: info.kind });
+    const lbl = el('span', 'rc-label');
+    lbl.appendChild(el('span', 'rc-verb', info.text));
+    if (info.target) { const tg = el('span', 'rc-target', info.target); tg.title = info.target; lbl.appendChild(tg); }
+    hLeft.append(avatar, act, lbl);
 
     const hRight = el('div', 'rc-head-right');
     const timer = el('span', 'rc-time', ObsRunCard.clock(now - v.t0));
-    const chev = el('span', 'ico chev'); chev.innerHTML = ICON.chev;
-    hRight.append(timer, chev);
+    hRight.append(timer);
 
     head.append(hLeft, hRight);
-    head.onclick = () => { rcSetDetail(!rcDetail()); renderRunCard(); };
+    head.onclick = () => { rcSetDetail(!rcDetail(v)); renderRunCard(); };
 
     const kids = [head];
     if (detail) {
@@ -2435,21 +2494,32 @@
 
       const progBox = el('div', 'rc-progress-bar');
       const progMeta = el('div', 'rc-progress-meta');
-      const modelTag = el('span', 'rc-model-pill', v.rec.model || engineLabel(v.rec) || 'gemini-2.0-flash');
-      const stepTxt = el('span', 'rc-step-count', v.steps.length ? ('Adim ' + v.steps.length) : 'Baslatiliyor');
+      const modelTag = el('span', 'rc-model', v.rec.model || engineLabel(v.rec) || '');
+      const stepTxt = el('span', 'rc-step-count', v.steps.length ? t('rc.step', { n: v.steps.length }) : t('rc.start'));
       progMeta.append(modelTag, stepTxt);
 
       const seg = el('div', 'rc-seg');
-      const segCount = Math.max(6, Math.min(24, v.steps.length || 6));
-      ObsRunCard.segments(v.steps, segCount).forEach((s) => seg.appendChild(el('i', s)));
+      const segCount = Math.max(6, Math.min(12, v.steps.length || 6));
+      const doneCount = v.steps.filter((s) => s.t1).length;
+      const liveIdx = v.steps.length && !v.steps[v.steps.length - 1].t1 ? v.steps.length - 1 : -1;
+      const ratio = (doneCount + (liveIdx >= 0 ? 0.45 : 0)) / Math.max(1, v.steps.length);
+      const fillTotal = Math.max(0, Math.min(1, ratio)) * segCount;
+      for (let i = 0; i < segCount; i++) {
+        const segEl = el('i');
+        const fill = Math.max(0, Math.min(1, fillTotal - i));
+        const bar = el('b'); bar.style.width = (fill * 100).toFixed(0) + '%';
+        segEl.appendChild(bar);
+        seg.appendChild(segEl);
+      }
       progBox.append(progMeta, seg);
       body.appendChild(progBox);
 
       const list = el('div', 'rc-list');
       v.steps.slice(-5).forEach((s) => {
-        const row = el('div', 'rc-step' + (s.t1 ? '' : ' run'));
-        const ico = el('span', 'rc-ico', RC_GLYPH[s.kind] || '•');
-        const sum = el('span', 'rc-sum', s.summary || s.name);
+        const running = !s.t1;
+        const row = el('div', 'rc-step' + (running ? ' run' : ''));
+        const ico = el('span', 'rc-ico'); ico.innerHTML = rcStepIcon(s);
+        const sum = el('span', 'rc-sum', rcStepText(s, running)); sum.title = String(s.summary || s.name || '');
         const dur = el('span', 'rc-dur', ObsRunCard.dur((s.t1 || now) - s.t0));
         row.append(ico, sum, dur);
         list.appendChild(row);
@@ -2465,14 +2535,16 @@
 
       const controls = el('div', 'rc-controls');
       if (!v.term) {
-        const stopBtn = el('button', 'rc-btn stop', 'Durdur');
+        const stopBtn = el('button', 'rc-btn stop');
         stopBtn.type = 'button';
+        stopBtn.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6"/></svg><span>' + t('rc.stop') + '</span>';
         stopBtn.disabled = st.running === 'pending';
         stopBtn.onclick = (e) => { e.stopPropagation(); send(); };
         controls.appendChild(stopBtn);
       }
-      const openBtn = el('button', 'rc-btn', 'Detayları Gör');
+      const openBtn = el('button', 'rc-open');
       openBtn.type = 'button';
+      openBtn.innerHTML = '<span>' + t('rc.open') + '</span><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4"/><path d="M13 3L7 9"/><path d="M11 10v3H3V5h3"/></svg>';
       openBtn.onclick = (e) => {
         e.stopPropagation();
         toggleDrawer('hudStream');
@@ -2997,6 +3069,8 @@
     }
     $('#sideToggle').onclick = toggleNav; $('#scrim').onclick = closeNavOnMobile;
     $('#langBtn').onclick = () => I18N.changeLanguage(I18N.language === 'tr' ? 'en' : 'tr');
+    const tokenBtn = $('#tokenBtn');
+    if (tokenBtn) tokenBtn.onclick = () => window.open(analyzerBase(), '_blank', 'noopener');
     $('#themeBtn').onclick = () => { ObsTheme.set(ObsTheme.get() === 'dark' ? 'light' : 'dark'); refreshTheme(); };
     $('#jump').onclick = () => { scrollDown(true); $('#jump').hidden = true; };
     $('#modelBtn').onclick = (ev) => { ev.stopPropagation(); openModelMenu(); };
