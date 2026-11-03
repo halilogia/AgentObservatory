@@ -16,6 +16,7 @@ import { CommandCodeAdapter } from '../adapters/commandcode_adapter.ts';
 import { ClineAdapter } from '../adapters/cline_adapter.ts';
 import { validateCwd } from '../core/paths.ts';
 import { autoLaunchTui } from './tui_launcher.ts';
+import { globalPortAllocator } from './resource_broker.ts';
 import { globalRepoLeaseManager, DEFAULT_HEARTBEAT_MS } from './repo_lease.ts';
 import type { RepoLeaseRequestMode } from './repo_lease.ts';
 
@@ -135,6 +136,9 @@ export class AgentRunner {
     if (leaseId) {
       cmd.env = { ...cmd.env, OBSERVATORY_TASK_ID: taskId, OBSERVATORY_LEASE_ID: leaseId };
     }
+    // Görev başına port: iki ajan aynı dev sunucu portunu açmasın.
+    const taskPort = globalPortAllocator.reserve(taskId);
+    cmd.env = { ...cmd.env, OBSERVATORY_TASK_PORT: String(taskPort) };
     cmd.env = Object.assign({}, cmd.env, prepared.env);
 
     autoLaunchTui();
@@ -149,6 +153,7 @@ export class AgentRunner {
           windowsHide: true
         });
       } catch (err: any) {
+        globalPortAllocator.release(taskId);
         this.store.recordEvent(createEvent({
           taskId,
           sessionId,
@@ -258,6 +263,7 @@ export class AgentRunner {
       child.on('error', (err) => {
         clearAllTimers();
         this.activeProcesses.delete(taskId);
+        globalPortAllocator.release(taskId);
         if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç hatası: ${err.message}`);
         if (!entry.isCancelled) {
           this.store.recordEvent(createEvent({
@@ -275,6 +281,7 @@ export class AgentRunner {
       child.on('close', (code) => {
         clearAllTimers();
         this.activeProcesses.delete(taskId);
+        globalPortAllocator.release(taskId);
         if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç kapandı (kod ${code ?? 'yok'})`);
 
         // If the task was cancelled, do NOT let handleExit overwrite with task.failed

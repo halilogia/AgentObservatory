@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { BaseAdapter } from './base_adapter.ts';
 import type { BuiltCommand, CommandOptions } from './base_adapter.ts';
 import type { EventStore } from '../core/event_store.ts';
@@ -110,8 +111,57 @@ export class ClineAdapter extends BaseAdapter {
     return { exe, args, cwd, env };
   }
 
-  handleStdoutLine(line: string, taskId: string, store: EventStore): void {
-    const trimmed = line.trim();
+  /**
+   * Cline oturum kimliğini akışta vermez; süreç bittiğinde `~/.cline/data/sessions` altından
+   * bu göreve ait oturum bulunup göreve yazılır. Böylece arayüzden "devam et" (`--id`) çalışır.
+   */
+  override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
+    try {
+      const task = store.getTask(taskId);
+      const startedEvent = store.getEvents(taskId).find((e) => e.type === 'task.started');
+      const cwd = String(startedEvent?.data?.cwd || '');
+      const sessionId = task ? this.findSessionId(cwd, task.prompt ?? '', task.startTime ?? 0) : null;
+      if (sessionId) store.setTaskSessionId(taskId, sessionId);
+    } catch (err: any) {
+      process.stderr.write(`[ClineAdapter] Oturum kimliği yazılamadı (${taskId}): ${err.message}\n`);
+    }
+    super.handleExit(code, taskId, store, stderr);
+  }
+
+  /** cwd + istem + zaman eşleşen en yeni Cline oturumunu bulur. */
+  findSessionId(cwd: string, prompt: string, since: number): string | null {
+    const root = process.env.CLINE_SESSIONS_DIR || path.join(os.homedir(), '.cline', 'data', 'sessions');
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(root, { withFileTypes: true });
+    } catch (err: any) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') process.stderr.write(`[ClineAdapter] Oturum klasörü okunamadı: ${err.message}\n`);
+      return null;
+    }
+    const wantedCwd = path.resolve(cwd || '.').toLowerCase();
+    const wantedPrompt = String(prompt || '').trim().slice(0, 80);
+    let best: { id: string; started: number } | null = null;
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const metaPath = path.join(root, entry.name, entry.name + '.json');
+      let meta: any;
+      try {
+        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      } catch {
+        continue; // yarım yazılmış dosya
+      }
+      const started = Number(meta?.started_at) || 0;
+      if (since && started && started < since - 10_000) continue;
+      if (wantedCwd && String(meta?.cwd || '').toLowerCase() && path.resolve(String(meta.cwd)).toLowerCase() !== wantedCwd) continue;
+      const metaPrompt = String(meta?.prompt || '');
+      if (wantedPrompt && metaPrompt && !metaPrompt.includes(wantedPrompt)) continue;
+      if (!best || started >= best.started) best = { id: String(meta?.session_id || entry.name), started };
+    }
+    return best?.id ?? null;
+  }
+
+  handleStdoutLine(line: string, taskId: string, store: EventStore): void {    const trimmed = line.trim();
     if (!trimmed) return;
     if (TERMINAL.has(store.getTask(taskId)?.status || '')) return;
 

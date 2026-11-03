@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { ResourceBroker } from '../src/runtime/resource_broker.ts';
+import { ResourceBroker, PortAllocator } from '../src/runtime/resource_broker.ts';
 
 // 1. Semafor Kapasitesi & Kuyruk Sıralaması
 const broker = new ResourceBroker({ maxConcurrentTasks: 2 });
@@ -64,5 +64,16 @@ assert.ok(!broker.isLeaseValid('task_xyz', lease1), 'Eski epoch lease geçersiz 
 
 broker.revokeLease('task_xyz');
 assert.ok(!broker.isLeaseValid('task_xyz', lease2), 'İptal edilen lease geçersiz olmalı');
+
+// 4. Görev başına port kirası: aynı görev aynı portu alır, farklı görevler çakışmaz
+const ports = new PortAllocator(4700, 5);
+const p1 = ports.reserve('task_a');
+const p2 = ports.reserve('task_b');
+assert.strictEqual(ports.reserve('task_a'), p1, 'Aynı görev aynı portu almalı');
+assert.notStrictEqual(p1, p2, 'Farklı görevler farklı port almalı');
+assert.ok(p1 >= 4700 && p1 < 4705, `port taban aralığında olmalı: ${p1}`);
+ports.release('task_a');
+assert.strictEqual(ports.reserve('task_c'), p1, 'Bırakılan port yeniden kullanılmalı');
+assert.deepStrictEqual(ports.list().map((x) => x.taskId).sort(), ['task_b', 'task_c']);
 
 console.log('✔ resource_broker.test.ts başarıyla geçti!');

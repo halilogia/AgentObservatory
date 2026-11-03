@@ -149,3 +149,48 @@ export class ResourceBroker {
 }
 
 export const globalResourceBroker = new ResourceBroker({ maxConcurrentTasks: 4 });
+
+/**
+ * Görev başına port kirası: aynı makinede iki ajan aynı dev sunucu portunu açmasın.
+ * Port, görev kimliğinden türetilir ve süreç içinde çakışmayacak şekilde rezerve edilir;
+ * ajan `OBSERVATORY_TASK_PORT` ile kendi portunu görür.
+ */
+export class PortAllocator {
+  private leased = new Map<string, number>();
+  private base: number;
+  private span: number;
+
+  constructor(base: number = Number(process.env.OBSERVATORY_PORT_BASE) || 4300, span: number = 100) {
+    this.base = base;
+    this.span = Math.max(1, span);
+  }
+
+  /** Görev için port rezerve eder (aynı görev aynı portu alır). */
+  reserve(taskId: string): number {
+    const existing = this.leased.get(taskId);
+    if (existing) return existing;
+    const taken = new Set(this.leased.values());
+    for (let offset = 0; offset < this.span; offset++) {
+      const port = this.base + offset;
+      if (!taken.has(port)) {
+        this.leased.set(taskId, port);
+        return port;
+      }
+    }
+    // Aralık doluysa görev kimliğinden türetilmiş bir porta düş (yine de tekil kalsın).
+    let port = this.base + (this.span > 0 ? this.span : 1);
+    while (taken.has(port)) port++;
+    this.leased.set(taskId, port);
+    return port;
+  }
+
+  release(taskId: string): void {
+    this.leased.delete(taskId);
+  }
+
+  list(): Array<{ taskId: string; port: number }> {
+    return [...this.leased.entries()].map(([taskId, port]) => ({ taskId, port }));
+  }
+}
+
+export const globalPortAllocator = new PortAllocator();

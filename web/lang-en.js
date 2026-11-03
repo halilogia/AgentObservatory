@@ -12,6 +12,8 @@ ObsI18n.addResources('en', {
     acceptConfirm: '{{branch}} will be merged into the main branch. Approve?',
     accepted: '{{branch}} accepted.',
     conflicts: 'Conflicting files:',
+    conflictsClean: 'No conflicts; the branch merges cleanly.',
+    checkConflicts: 'Check conflicts',
     isolated: 'This task runs in an isolated worktree: {{branch}}. The main folder belongs to another writer.'
   },
   perm: { request: 'Approval Request', approve: '✓ Allow (Yes)', reject: '✗ Deny (No)', approved: '✓ Allowed', rejected: '✗ Denied' },

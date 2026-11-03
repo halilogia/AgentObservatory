@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { SqliteStore } from '../src/core/sqlite_store.ts';
 import { EventStore } from '../src/core/event_store.ts';
 import { ClineAdapter } from '../src/adapters/cline_adapter.ts';
@@ -17,6 +20,33 @@ const FRAMES = [
   '{"ts":"2026-11-02T23:18:15.900Z","type":"agent_event","event":{"type":"done","reason":"completed","text":"MERHABA-42","iterations":2}}',
   '{"ts":"2026-11-02T23:18:16.212Z","type":"run_result","finishReason":"completed","iterations":2,"usage":{"inputTokens":21309,"outputTokens":61},"text":"MERHABA-42","model":{"id":"cline-free/nemotron-3.5-super-vl","provider":"cline"}}'
 ];
+
+test('cline adapter: oturum kimliği dosyalardan bulunur (devam için)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cline-sessions-'));
+  const previous = process.env.CLINE_SESSIONS_DIR;
+  process.env.CLINE_SESSIONS_DIR = root;
+  try {
+    const cwd = path.join(root, 'proje');
+    const id = '1793661489682_xrsvb';
+    const dir = path.join(root, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({
+      session_id: id,
+      cwd,
+      prompt: '<user_input mode="act">note.txt ne diyor?</user_input>',
+      started_at: Date.now()
+    }));
+
+    const adapter = new ClineAdapter();
+    assert.equal(adapter.findSessionId(cwd, 'note.txt ne diyor?', Date.now() - 60_000), id);
+    assert.equal(adapter.findSessionId(path.join(root, 'baska'), 'note.txt ne diyor?', Date.now() - 60_000), null);
+    assert.equal(adapter.findSessionId(cwd, 'başka istem', Date.now() - 60_000), null);
+  } finally {
+    if (previous === undefined) delete process.env.CLINE_SESSIONS_DIR;
+    else process.env.CLINE_SESSIONS_DIR = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('cline adapter: argv (plan/model/effort/session) ve JSON akışı olaylara doğru çevrilir', () => {
   const previous = process.env.CLINE_BIN;

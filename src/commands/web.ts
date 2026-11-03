@@ -550,6 +550,21 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
       }
 
       // ---- yazan uçlar: jeton + aynı köken ----
+      // Merge öncesi çakışma ön denetimi (çalışma ağacına dokunmaz).
+      if (method === 'GET' && url.pathname === '/api/lease/conflicts') {
+        const repo = url.searchParams.get('repo') || '';
+        const source = (url.searchParams.get('source') || '').trim();
+        if (!repo || !fs.existsSync(repo) || !allowedDir(repo)) { json(403, { code: 'bad_repo', error: 'klasör izinli değil' }); return true; }
+        if (!source) { json(400, { code: 'missing_fields', error: 'dal ve doğrulama komutu zorunlu' }); return true; }
+        try {
+          const mainRepo = globalWorktreeManager.mainRepoOf(repo);
+          json(200, globalWorktreeManager.checkConflicts({ repoPath: mainRepo, sourceBranch: source, targetBranch: url.searchParams.get('target') || undefined }));
+        } catch (error: any) {
+          json(400, { code: 'lease_failed', error: error.message });
+        }
+        return true;
+      }
+
       // Repo lease durumu: arayüz çakışma diyaloğu ve görev kartı için (salt okuma).
       if (method === 'GET' && url.pathname === '/api/lease') {
         const repo = url.searchParams.get('repo') || '';

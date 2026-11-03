@@ -166,6 +166,22 @@
   }
   const renderMd = (box, text) => ObsMd.render(document, box, text, { onCopy: copyText, copyLabel: t('common.copy') });
 
+  /** Merge öncesi çakışma ön denetimi: çalışma ağacına dokunmaz. */
+  async function checkWorktreeConflicts(task, btn) {
+    const repo = task.leaseWorktree || task.cwd;
+    if (!repo || !task.leaseBranch) return;
+    if (btn) btn.disabled = true;
+    try {
+      const result = await api('/api/lease/conflicts?repo=' + encodeURIComponent(repo) + '&source=' + encodeURIComponent(task.leaseBranch));
+      if (result.clean) window.alert(t('lease.conflictsClean'));
+      else window.alert(t('lease.conflicts') + '\n· ' + (result.conflictFiles || []).join('\n· ') + (result.error ? '\n' + result.error : ''));
+    } catch (err) {
+      window.alert(apiMsg(err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   /** İzole worktree dalını test kapısından geçirip ana dala birleştirir; onay kullanıcıdan alınır. */
   async function acceptWorktree(task) {
     const repo = task.leaseWorktree || task.cwd;
@@ -1765,6 +1781,11 @@
         acceptBtn.type = 'button';
         acceptBtn.onclick = () => acceptWorktree(task);
         isoBlock.appendChild(acceptBtn);
+
+        const checkBtn = el('button', 'hud-btn', t('lease.checkConflicts'));
+        checkBtn.type = 'button';
+        checkBtn.onclick = () => checkWorktreeConflicts(task, checkBtn);
+        isoBlock.appendChild(checkBtn);
       }
       panel.appendChild(isoBlock);
     }

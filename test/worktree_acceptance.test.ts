@@ -6,6 +6,48 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { WorktreeManager } from '../src/runtime/worktree_manager.ts';
 
+test('Worktree çakışma ön denetimi çalışma ağacına dokunmadan çakışan dosyaları bulur', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-conflicts-'));
+  const repo = path.join(tempRoot, 'repo');
+  fs.mkdirSync(repo);
+  const git = (args: string[], cwd = repo) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  try {
+    git(['init', '-b', 'main']);
+    git(['config', 'user.name', 'Test']);
+    git(['config', 'user.email', 'test@example.invalid']);
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'base\n');
+    git(['add', 'shared.txt']);
+    git(['commit', '-m', 'base']);
+
+    const manager = new WorktreeManager();
+
+    // Temiz dal: çakışma yok.
+    git(['checkout', '-b', 'temiz']);
+    fs.writeFileSync(path.join(repo, 'yeni.txt'), 'yeni\n');
+    git(['add', 'yeni.txt']);
+    git(['commit', '-m', 'temiz ekleme']);
+    git(['checkout', 'main']);
+    const clean = manager.checkConflicts({ repoPath: repo, sourceBranch: 'temiz', targetBranch: 'main' });
+    assert.equal(clean.clean, true, JSON.stringify(clean));
+
+    // Aynı satırı değiştiren dal: çakışma.
+    git(['checkout', '-b', 'cakisan']);
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'dal\n');
+    git(['commit', '-am', 'dal degisikligi']);
+    git(['checkout', 'main']);
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'ana\n');
+    git(['commit', '-am', 'ana degisikligi']);
+
+    const dirty = manager.checkConflicts({ repoPath: repo, sourceBranch: 'cakisan', targetBranch: 'main' });
+    assert.equal(dirty.clean, false);
+    assert.ok(dirty.conflictFiles.includes('shared.txt'), JSON.stringify(dirty));
+    // Denetim dalı değiştirmemeli.
+    assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), 'main');
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('Worktree acceptance gate only merges a candidate after verification passes', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-gate-'));
   const repo = path.join(tempRoot, 'repo');

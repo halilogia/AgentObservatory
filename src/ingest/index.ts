@@ -15,8 +15,9 @@ import { ClaudeLineParser, ClaudeSubagentParser } from './claude.ts';
 import { CodexLineParser } from './codex.ts';
 import { CommandCodeLineParser, commandCodeSessionIdFromPath, countCommandCodeTurns } from './commandcode.ts';
 import { OpenCodeDbSource } from './opencode.ts';
+import { ClineSessionSource } from './cline.ts';
 
-type Src = 'claude' | 'codex' | 'opencode' | 'agy' | 'commandcode';
+type Src = 'claude' | 'codex' | 'opencode' | 'agy' | 'commandcode' | 'cline';
 
 /** Antigravity konuşma kayıtlarının kök klasörü. */
 export function defaultAntigravityDir(): string {
@@ -118,6 +119,7 @@ export interface IngestOptions {
   codexDir?: string;
   antigravityDir?: string;
   commandcodeDir?: string;
+  clineDir?: string;
   isManaged?: ManagedCheck;
   log?: (s: string) => void;
   /** İlk taramadan sonraki periyodik taramalar asenkron (varsayılan: follow). Tek seferlik/test çağrılarında senkron kalır. */
@@ -139,6 +141,16 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
   let oc: OpenCodeDbSource | null = null;
   if (opts.sources.includes('opencode')) {
     try { oc = new OpenCodeDbSource(isManaged, opts.backfill ? Date.now() - opts.activeMinutes * 60000 : Date.now()); } catch (e: any) { log(`OpenCode atlandı: ${e.message}`); }
+  }
+  let cl: ClineSessionSource | null = null;
+  if (opts.sources.includes('cline')) {
+    cl = new ClineSessionSource({
+      dir: opts.clineDir,
+      activeMinutes: opts.activeMinutes,
+      backfill: opts.backfill,
+      isManaged,
+      log
+    });
   }
   let count = 0;
   const write = (evs: ExtEvent[]) => {
@@ -312,6 +324,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
     }
     readNew();
     if (oc) { try { write(oc.poll()); } catch (e: any) { log(`OpenCode okunamadı: ${e.message}`); } }
+    if (cl) { try { write(cl.poll()); } catch (e: any) { log(`Cline okunamadı: ${e.message}`); } }
     // Shared by background ingest, CLI follow, web and tree. Read new events first.
     if (Date.now() - lastReap >= 30000) {
       store.reapStaleTasks();
@@ -325,7 +338,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
 
 export async function runIngest(args: string[]): Promise<void> {
   const val = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
-  const sources = (val('--sources') || 'claude,codex,opencode,agy,commandcode').split(',').filter((s) => ['claude', 'codex', 'opencode', 'agy', 'commandcode'].includes(s)) as Src[];
+  const sources = (val('--sources') || 'claude,codex,opencode,agy,commandcode,cline').split(',').filter((s) => ['claude', 'codex', 'opencode', 'agy', 'commandcode', 'cline'].includes(s)) as Src[];
   const activeMinutes = Number(val('--active-minutes')) || 30;
   const follow = args.includes('--follow');
   const backfill = args.includes('--backfill');
@@ -344,7 +357,7 @@ const INGEST_LOCK = path.join(os.tmpdir(), 'agent_observatory_ingest.lock');
  */
 export function startBackgroundIngest(): (() => void) | null {
   if (process.env.OBSERVATORY_NO_INGEST === '1' || process.env.NODE_ENV === 'test') return null;
-  const handle = startIngest({ sources: ['claude', 'codex', 'opencode', 'agy', 'commandcode'], activeMinutes: 30, backfill: false, follow: false, asyncDiscover: true });
+  const handle = startIngest({ sources: ['claude', 'codex', 'opencode', 'agy', 'commandcode', 'cline'], activeMinutes: 30, backfill: false, follow: false, asyncDiscover: true });
   const timer = setInterval(() => {
     try {
       const fresh = Date.now() - fs.statSync(INGEST_LOCK).mtimeMs < 6000;

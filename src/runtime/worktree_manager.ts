@@ -281,6 +281,35 @@ export class WorktreeManager {
   }
 
   /**
+   * Merge öncesi çakışma ön denetimi: `git merge-tree --write-tree` ile geçici bir birleştirme
+   * hesaplanır, çalışma ağacına ve dallara dokunulmaz.
+   */
+  checkConflicts(options: { repoPath: string; sourceBranch: string; targetBranch?: string }): { clean: boolean; conflictFiles: string[]; error?: string } {
+    const repoPath = path.resolve(options.repoPath);
+    const target = options.targetBranch || this.getCurrentBranch(repoPath);
+    try {
+      execFileSync('git', ['merge-tree', '--write-tree', target, options.sourceBranch], {
+        cwd: repoPath, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
+      });
+      return { clean: true, conflictFiles: [] };
+    } catch (err: any) {
+      // Çakışmada git 1 döner: ilk satır ağaç kimliği, sonra "<mode> <oid> <stage>\t<yol>" satırları.
+      const stdout = String(err?.stdout || '');
+      const lines = stdout.split('\n').map((l) => l.trimEnd()).filter(Boolean);
+      const files = new Set<string>();
+      for (const line of lines.slice(1)) {
+        const staged = /^\d{6} [0-9a-f]{7,64} \d\t(.+)$/.exec(line);
+        if (staged) { files.add(staged[1].trim()); continue; }
+        // Eski git sürümleri yol listesini düz metin olarak yazar.
+        if (/^[\w./\\-]+$/.test(line) && /[./\\]/.test(line)) files.add(line);
+      }
+      const conflictFiles = [...files];
+      const stderr = String(err?.stderr || err?.message || '').trim();
+      return { clean: conflictFiles.length === 0 && !stderr, conflictFiles, error: conflictFiles.length ? undefined : stderr.slice(0, 500) };
+    }
+  }
+
+  /**
    * Safely removes a worktree and prunes Git worktree records.
    */
   removeWorktree(repoPath: string, worktreePath: string, force: boolean = true): void {

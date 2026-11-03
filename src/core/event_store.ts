@@ -174,6 +174,13 @@ export class EventStore extends EventEmitter {
   cancelTask(taskId: string, reason: string = 'Kullanıcı tarafından iptal edildi'): boolean {
     return this.sqliteStore.cancelTask(taskId, reason);
   }
+
+  /** Ajan kimliği akışta vermediyse (Cline) sonradan oturum kimliği yazılır. */
+  setTaskSessionId(taskId: string, sessionId: string): void {
+    const task = this.tasks.get(taskId);
+    if (task) task.sessionId = sessionId;
+    this.sqliteStore.setTaskSessionId(taskId, sessionId);
+  }
 }
 
 export const globalStore = new EventStore();

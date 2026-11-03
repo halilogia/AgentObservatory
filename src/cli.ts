@@ -1,4 +1,5 @@
 import { globalRunner } from './runtime/agent_runner.ts';
+import path from 'node:path';
 import { globalStore } from './core/event_store.ts';
 import { TerminalUI, paint, showSessionPicker, handlePickerKey, inspectTask, resetViewMode } from './ui/tui.ts';
 
@@ -43,10 +44,24 @@ function startPickerInput(): void {
 async function main(): Promise<void> {
   if (command === 'run') {
     const agent = args[1];
-    const prompt = args[2];
+    const rest = args.slice(2);
+    const take = (flag: string): string | undefined => {
+      const i = rest.indexOf(flag);
+      if (i < 0) return undefined;
+      const value = rest[i + 1];
+      rest.splice(i, value && !value.startsWith('--') ? 2 : 1);
+      return value;
+    };
+    const cwdFlag = take('--cwd');
+    const timeoutFlag = take('--timeout');
+    const leaseFlag = take('--lease');
+    const readOnly = rest.includes('--read-only') && rest.splice(rest.indexOf('--read-only'), 1).length > 0;
+    const sep = rest.indexOf('--');
+    if (sep >= 0) rest.splice(sep, 1);
+    const prompt = rest.join(' ').trim();
 
     if (!agent || !prompt) {
-      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy> "<prompt>"'));
+      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy|opencode|freebuff|commandcode|cline> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>"'));
       process.exit(1);
     }
 
@@ -57,8 +72,10 @@ async function main(): Promise<void> {
       const result = await globalRunner.runTask({
         agent,
         prompt,
-        cwd: process.cwd(),
-        timeoutSeconds: 300
+        cwd: cwdFlag ? path.resolve(cwdFlag) : process.cwd(),
+        timeoutSeconds: Number(timeoutFlag) > 0 ? Number(timeoutFlag) : 300,
+        sandbox: readOnly ? 'read-only' : 'workspace-write',
+        repoLease: leaseFlag as any
       });
       console.log('\n' + paint('bold', 'Nihai Yanıt:'));
       console.log(result.assistantText || '(Boş)');
@@ -161,7 +178,7 @@ async function main(): Promise<void> {
   } else {
     console.log(paint('bold', '🔭 Agent Observatory CLI (TypeScript)'));
     console.log('Kullanım:');
-    console.log('  node --experimental-strip-types src/cli.ts run <agent> "<prompt>"  - Ajanı çalıştırır ve canlı izler');
+    console.log('  node --experimental-strip-types src/cli.ts run <agent> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>" - Ajanı çalıştırır (lease + izolasyon dahil)');
     console.log('  node --experimental-strip-types src/cli.ts watch                   - Canlı olay akışını izler');
     console.log('  node --experimental-strip-types src/cli.ts sessions                - Son oturumları listeler, seçileni inceler');
     console.log('  node --experimental-strip-types src/cli.ts inspect <taskId>        - Tek bir görevin tüm olaylarını gösterir');

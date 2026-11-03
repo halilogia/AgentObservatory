@@ -12,6 +12,8 @@ ObsI18n.addResources('tr', {
     acceptConfirm: '{{branch}} dalı ana dala birleştirilecek. Onaylıyor musun?',
     accepted: '{{branch}} kabul edildi.',
     conflicts: 'Çakışan dosyalar:',
+    conflictsClean: 'Çakışma yok; dal temiz birleşiyor.',
+    checkConflicts: 'Çakışmaları denetle',
     isolated: 'Bu görev izole worktree\'de çalışıyor: {{branch}}. Ana klasör başka bir yazara ait.'
   },
   perm: { request: 'Onay İsteği', approve: '✓ İzin Ver (Evet)', reject: '✗ Reddet (Hayır)', approved: '✓ İzin Verildi', rejected: '✗ Reddedildi' },

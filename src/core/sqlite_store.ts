@@ -579,6 +579,11 @@ export class SqliteStore {
     return `${external.data_version}:${local.n}`;
   }
 
+  /** Görevin oturum kimliğini yazar (Cline gibi kimliği akışta vermeyen ajanlar için). */
+  setTaskSessionId(taskId: string, sessionId: string): void {
+    this.prep('UPDATE tasks SET session_id = ? WHERE task_id = ?').run(sessionId, taskId);
+  }
+
   /** Görevin süreç kimliği (lease kapısı canlılık denetimi için). */
   getTaskPid(taskId: string): number | null {
     const row = this.prep('SELECT pid FROM tasks WHERE task_id = ?').get(taskId) as any;
