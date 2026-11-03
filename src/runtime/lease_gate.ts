@@ -154,8 +154,15 @@ function hookScript(observatoryCommand: string): string {
     '# Atlama: OBSERVATORY_LEASE_BYPASS=1 git commit ...   Kapatma: OBSERVATORY_LEASE_GATE=off',
     'hook_dir=$(dirname "$0")',
     'chained="$hook_dir/$(basename "$0").pre-lease-gate"',
-    'if [ -x "$chained" ]; then',
-    '  "$chained" "$@" || exit $?',
+    '# Var olan kanca silinmez, önce o çalışır. Windows/MSYS "test -x" güvenilir olmadığı için',
+    '# dosya varlığına ve shebang satırına bakılır.',
+    'if [ -f "$chained" ]; then',
+    '  case "$(head -c 2 "$chained" 2>/dev/null)" in',
+    "    '#!') sh \"$chained\" \"$@\" ;;",
+    '    *) "$chained" "$@" ;;',
+    '  esac',
+    '  rc=$?',
+    '  if [ "$rc" -ne 0 ]; then exit "$rc"; fi',
     'fi',
     `exec ${observatoryCommand} lease-gate --hook`,
     ''
@@ -183,14 +190,22 @@ export interface InstallResult {
  */
 export function installLeaseHooks(repoPath: string, observatoryCommand: string = defaultHookCommand()): InstallResult {
   const root = gitRoot(repoPath);
-  const hooksDir = path.join(root, '.git', 'hooks');
-  fs.mkdirSync(hooksDir, { recursive: true });
+  // `.git` bir dizin değil dosya olabilir (worktree/submodule): kanca yolu git'ten sorulur.
+  const hooksDir = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 5000,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'ignore']
+  }).trim();
+  const resolvedHooks = path.resolve(root, hooksDir);
+  fs.mkdirSync(resolvedHooks, { recursive: true });
 
   const result: InstallResult = { repoPath: root, installed: [], backedUp: [], skipped: [] };
   const script = hookScript(observatoryCommand);
 
   for (const name of HOOKS) {
-    const target = path.join(hooksDir, name);
+    const target = path.join(resolvedHooks, name);
     if (fs.existsSync(target)) {
       const current = fs.readFileSync(target, 'utf8');
       if (current.includes(HOOK_MARKER)) {

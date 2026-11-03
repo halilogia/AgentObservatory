@@ -84,6 +84,32 @@ test('lease gate: kanca kurulumu var olanı yedekler, tekrar kurulum idempotent'
   }
 });
 
+test('lease gate: zincirlenen eski kanca çalışır, hatası commit i engeller', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-gate-chain-'));
+  const observatoryBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'observatory.js');
+  try {
+    const repo = makeRepo(tempRoot);
+    const preCommit = path.join(repo, '.git', 'hooks', 'pre-commit');
+    // Eski kanca başarısız olursa commit durmalı.
+    fs.writeFileSync(preCommit, '#!/bin/sh\necho eski-kanca-calisti >&2\nexit 3\n', { mode: 0o755 });
+    installLeaseHooks(repo, `node "${observatoryBin}"`);
+
+    fs.writeFileSync(path.join(repo, 'c.txt'), 'c\n');
+    execFileSync('git', ['add', 'c.txt'], { cwd: repo, stdio: 'ignore' });
+    const run = spawnSync('git', ['commit', '-m', 'chain'], { cwd: repo, encoding: 'utf8', shell: false });
+    assert.notEqual(run.status, 0, 'zincirlenen kancanın hatası commit i durdurmalı');
+    assert.match(`${run.stdout}${run.stderr}`, /eski-kanca-calisti/);
+
+    // Eski kanca başarılıysa ve lease yoksa commit geçmeli.
+    fs.writeFileSync(preCommit + '.pre-lease-gate', '#!/bin/sh\necho eski-kanca-ok >&2\nexit 0\n', { mode: 0o755 });
+    const ok = spawnSync('git', ['commit', '-m', 'chain ok'], { cwd: repo, encoding: 'utf8', shell: false });
+    assert.equal(ok.status, 0, `zincir başarılıyken commit geçmeli: ${ok.stderr}`);
+    assert.match(`${ok.stdout}${ok.stderr}`, /eski-kanca-ok/);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('lease gate: kurulu kanca gerçek git commit ini canlı lease varken reddeder', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-gate-git-'));
   const dbPath = path.join(tempRoot, 'gate.sqlite');
