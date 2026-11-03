@@ -1,7 +1,7 @@
 // Ofis kayıt defteri: aktif projeler, masa ızgarası ve zemin büyüklüğü. Saf mantık, sıfır bağımlılık.
 // Project = proje adacığı (masa), Agent = robot, Model = rozet. Hiçbiri koda gömülü değildir.
 
-export type ModelId = 'claude' | 'gemini' | 'chatgpt' | 'codex' | 'antigravity' | 'nexus' | 'barista' | 'courier' | 'gravityguard' | 'generic';
+export type ModelId = 'claude' | 'gemini' | 'chatgpt' | 'codex' | 'antigravity' | 'copilot' | 'nexus' | 'barista' | 'courier' | 'gravityguard' | 'generic';
 export type IconKind = 'globe' | 'phone' | 'doc' | 'book' | 'gamepad' | 'heart' | 'cube';
 
 export interface AgentSpec {

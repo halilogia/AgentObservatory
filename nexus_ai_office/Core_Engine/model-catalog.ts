@@ -1,7 +1,7 @@
 // Model kataloğu: sağlayıcı (motor) → güncel modeller. Görünen adlar sabit yazılmaz, model kimliğinden türetilir.
 // Saf veri: sıfır bağımlılık (localStorage yalnızca varsa kullanılır).
 
-export type EngineId = 'antigravity' | 'claude' | 'codex' | 'chatgpt';
+export type EngineId = 'antigravity' | 'claude' | 'codex' | 'chatgpt' | 'copilot';
 
 export interface ModelEntry { id: string; label: string }
 export interface EngineEntry { id: EngineId; label: string; defaultModel: string; models: ModelEntry[] }
@@ -23,6 +23,11 @@ export const ENGINES: EngineEntry[] = [
   {
     id: 'chatgpt', label: 'ChatGPT', defaultModel: 'gpt-4o',
     models: [{ id: 'gpt-4o', label: 'GPT-4o' }, { id: 'o3-mini', label: 'o3-mini' }, { id: 'o1', label: 'o1' }]
+  },
+  {
+    // GitHub Education/Pro: API yalnızca 'auto' modelini kabul ediyor.
+    id: 'copilot', label: 'GitHub Copilot', defaultModel: 'auto',
+    models: [{ id: 'auto', label: 'Copilot Auto' }]
   }
 ];
 

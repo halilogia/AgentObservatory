@@ -7,6 +7,70 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **GitHub Copilot motoru (2026-11-03):** `CopilotAdapter` (`src/adapters/copilot_adapter.ts`) eklendi. Headless çalışma
+  `copilot --allow-all-tools --silent --model <m> -p "<prompt>"` ile yürür; `--silent` sayesinde yalnızca ajan yanıtı akar.
+  npm paketinin `.cmd` sarmalayıcısı Node `spawn` üzerinde `EINVAL` verdiği için `@github/copilot/npm-loader.js` doğrudan
+  `process.execPath` ile çalıştırılıyor. `AgentType`/`doctor`/`web` motor listeleri ve 3D ofis kataloğu (`model-catalog.ts`,
+  `office-registry.ts`) `copilot` kimliğiyle güncellendi. Not: GitHub Education/Pro hesabında API yalnızca `--model auto`
+  kabul ediyor; diğer model kimlikleri "model not supported" döndürüyor. Canlı doğrulama: `runTask` 36.2 s, `OK`.
+
+- **Tam ekran CLI arayüzü — opencode tarzı TUI (2026-11-03):** `observatory chat` artık TTY'de `src/ui/cli_tui.ts` ile tam ekran
+  çalışıyor: alternatif ekran tamponu, satır başına mutlak konumlandırma (`\x1b[<satır>;1H` + `\x1b[K`, tam genişlikteki kurallar
+  sarmıyor), başlık (motor · model · çaba · dizin), kayan akış, giriş kutusu, durum çubuğu (çalışırken dönen gösterge + süre,
+  bitince `son tur 20.2s · in 2 / out 4`) ve kısayol satırı. Bileşenler: `buildFrame`/`cursorPosition` (saf, test edilebilir),
+  `tokenizeKeys` (tek pakette gelen metin+Enter, CSI dizileri ve bracketed paste ayrıştırılır — Enter yutulması hatası bu yüzden
+  oluşuyordu ve düzeltildi), `wrapText` (genişlik sarma, uzun kelime bölme). Etkileşim: `/` komut paleti (↑↓ + Tab + Enter),
+  `Ctrl+K` model seçici (OpenCode listesi canlı), `Ctrl+A` ajan, `Ctrl+E` çaba, `Esc` görev iptali, `Ctrl+C` çıkış, ↑↓ geçmiş,
+  `Ctrl+J` çok satır, bracketed paste (`\x1b[?2004h`). Olay akışı `globalStore` `event` kanalından yalnızca aktif göreve
+  filtrelenir; `message.delta` biriktirilir, `tool.invoked/completed` kart olarak düşer, `task.completed/failed` alt bilgi satırı
+  üretir. `--plain`/`--repl`/boru hattı eski satır REPL'ini (`chat_repl.ts`) kullanmaya devam eder. Test:
+  `test/cli_tui.test.ts` 8/8 — sarma, palet filtresi, tuş ayrıştırma, kare yerleşimi (satır sayısı/genişlik/imleç), modal,
+  ayrıca gerçek PTY'de uçtan uca açılış + palet + Ctrl+C ile 0 koduyla çıkış.
+
+- **CLI REPL v2 — model/ajan/çaba seçici, kalıcı geçmiş, tab tamamlama (2026-11-03):** Arayüz çıplak prompt değil artık.
+  `src/ui/chat_repl.ts` web ile aynı `ENGINES` tablosunu kullanıyor: `/model` numaralı liste basar (OpenCode için liste
+  `opencode models` çıktısından **canlı** okunur, 1,6 sn), numara veya ad ile seçilir (`/model 2`, `/model opus`); `/agent`
+  numaralı ajan listesi (yazma kapalı motorlar işaretli) ve seçimde oturum + model sıfırlanır; `/effort` motorun desteklediği
+  seviyeleri (claude: low..max, codex: ..ultra) listeler ve `runTask({effort})` ile ajana geçirir. İstem satırı `ajan/model dizin >`
+  biçiminde (ör. `claude/opus ~/…/AgentObservatory >`), başlıkta motor · model · dizin · lease var. Tab ile slash komutları
+  tamamlanır; geçmiş `~/.agent-observatory/cli_history` dosyasında son 300 satır olarak saklanır (ok tuşları çalışır).
+  Açılışta görünen `ExperimentalWarning: SQLite` ve `--trace-warnings` satırları kaldırıldı: `bin/observatory.js` alt sürece
+  `--disable-warning=ExperimentalWarning` geçiyor. Test: `test/chat_repl.test.ts` 6/6 (bayraklar + çaba doğrulaması).
+
+- **Tarayıcı içi gerçek terminal — xterm.js + node-pty/ConPTY (2026-11-03):** C yolu uygulandı (A: Windows Terminal'de aç zaten vardı).
+  Yeni `src/commands/web_terminal.ts` oturum başına bir PTY açar: `POST /api/terminal/open` (`agent` + `sessionId` verilirse motorun
+  kendi oturum devam komutu, yoksa kabuk), 64 KB halka tampon (geç bağlanan istemci geçmişi görür), `server.on("upgrade")` üzerinden
+  `/api/terminal/ws?termId&token` köprüsü (JSON: `o` çıktı, `i` girdi, `r` resize, `x` çıkış), en fazla 4 eşzamanlı oturum, son
+  istemci ayrılınca 10 dk boşta kapatma, kapanışta önce Ctrl+C + `exit` sonra 250 ms zorlama. Güvenlik: WS yükseltmesi HTTP zincirini
+  atladığı için jeton + Origin + loopback denetimi hub içinde; `OBS_TERMINAL=0` tümden kapatır, `OBS_TERMINAL=remote` eşleştirilmiş
+  cihazlara da açar (varsayılan yalnızca loopback). İstemci `web/terminal.js`: xterm 6.0.0 + addon-fit 0.11.0 (vendor: `web/xterm.js`,
+  `web/xterm.css`, `web/addon-fit.js`, MIT lisansı `web/xterm-LICENSE.txt`), alt çekmece panel, `ResizeObserver` ile fit, kopmada 3
+  deneme yeniden bağlanma. Ofis HUD'ına "Tarayıcıda terminal" düğmesi eklendi; "Terminalde aç" davranışı değişmedi. Bağımlılık:
+  `node-pty@1.1.0`, `ws@8.22.1` (dev: `@xterm/xterm`, `@xterm/addon-fit`, `@types/ws`). Test: `test/web_terminal_pty.test.ts` (7/7) —
+  jetonsuz ret, kök dışı klasör reddi, uçtan uca PTY (`echo` çıktısı WS'ten okundu), kill ucu, kimlik enjeksiyonu reddi, kapalı hub.
+  Not: ConPTY süreç devralınamadığı için bu "süreç attach" değil, aynı oturuma yeni TTY istemcisi bağlamaktır.
+
+- **İnteraktif REPL — `observatory chat` artık opencode tarzı sohbet döngüsü (2026-11-03):** Yeni `src/ui/chat_repl.ts`
+  (`runChatRepl`) TTY'de prompt döngüsü açar: her satır `globalRunner.startTask` ile ajana gider, olaylar
+  `globalStore.on("task:<id>")` üzerinden mevcut `TranscriptRenderer` (skins) ile canlı basılır, dönüşte
+  `TaskSummary.sessionId` saklanıp sonraki tur aynı oturumda devam eder. Slash komutları: `/agent` (oturum sıfırlar),
+  `/model`, `/cwd`, `/lease`, `/new`, `/sessions`, `/inspect`, `/help`, `/quit`; Ctrl+C çalışan görevi iptal eder
+  (`globalRunner.cancelTask`), görev yokken REPL'den çıkar. Bayraklar: `--agent --model --cwd --lease --skin
+  --timeout --read-only --plain`. Davranış korunur: `observatory chat <taskId|latest>` ve `--follow` eski salt-okunur
+  döküm yoluna gider (`--transcript` ile zorlanır), `--repl` ile TTY olmayan boru girdisinde de çalışır.
+  Doğrulama: `npm run typecheck` temiz; boru modunda `/help`, `/agent`, `/model`, `/lease`, `/sessions` çalıştı;
+  canlı tur `claude` ile `● OK` + footer (`in 2 · out 4`) üretti. Binary adı değişmedi (`observatory`).
+
+- **Açık kalemlerin kapanışı: LM Studio testi, `ui*` ad alanı bekçisi, poster/DSL notu (2026-11-03):** `test/lmstudio.test.ts` (5/5 yeşil) artık `npm test` zincirinde — adaptör, `AgentType`, MCP `run_agent`/`start_task` enum'ları, `/api/config` motor listesi ve TUI derisi tamamdı, yalnızca test zinciri eksikti. `test/mcp_server.test.ts` yeni bir bekçi içeriyor: `ui*` araç kümesi tam olarak `ui`, `ui_patch`, `ui_read`, `ui_delete` olmalı; yeni bir ui aracı sözleşmeyi sessizce büyütemez. `docs/intelligent-ui.md` + `AGENTS.md`: **statik poster/kapak → `image_gen`**, **sayı/veriye bağlı tablo, grafik, diyagram, form → `ui` + DSL** karar kuralı ve araç adlarının AgentObservatory MCP sunucusu altında (`mcp__AgentObservatory__ui*`) yaşadığı, düz adların bilinçli korunduğu yazıldı. `TASKS.md`: "web.ts başka ajan tarafından değiştirildi, test kırmızı" notu çözüldü olarak işaretlendi (zincir yeşil) ve 2026-11-03 kalemleri eklendi.
+
+- **Açılışta event loop kilidi giderildi — ingest canlı kuyruk varsayılanı (2026-11-03):** `serve.ts` açılışta `activeMinutes: 1440, backfill: true` ile 24 saatlik derin backfill yapıyordu; ilk tick **senkron** olduğu için `/health` 90 saniyeden uzun süre yanıtsız kalıyordu (ölçüm: `observatory ingest --active-minutes 1440 --backfill` = **350 sn**, 492 MB RSS). Yeni varsayılan **canlı kuyruk**: `activeMinutes: 30`, `backfill: false` (`OBSERVATORY_INGEST_MINUTES` ile değiştirilebilir; derin geçmiş bilinçli olarak `OBSERVATORY_INGEST_BACKFILL=1` veya `observatory ingest --backfill`). Ayrıca `ingest/index.ts` canlı modda tick başına en fazla **20 dosya** okur (döner imleç, birikim turlara yayılır), ilk disk taraması da asenkron yapılır ve agy/commandcode tur sayımı dosyanın ilk **1 MB**'ı ile sınırlandı (eskiden 10 MB). Ölçüm sonrası: `/health` ilk saniyede 200, en kötü 66 ms. Test: `ingest.test.ts`, `serve.test.ts`, `cline_ingest.test.ts` (5/5).
+
+- **"Terminalde aç" — aynı oturuma terminal istemcisi (2026-11-03):** Görev detayına yeni düğme: `POST /api/session/terminal` verilen `sessionId`/`agent` için motorun **kendi oturum devam** komutunu Windows Terminal'de yeni sekmede açar (`opencode -s <id>`, `claude --resume <id>`, `codex resume <id>`; `wt.exe` yoksa `cmd /c start`). Süreç attach **değildir** — ConPTY sonradan verilemediği için (`PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` yalnızca `CreateProcess` anında) çalışan headless sürecin stdio'su devralınamaz; aynı oturuma yeni istemci bağlanır (OpenCode arka plan servisi `127.0.0.1:28895` üzerinden). Oturum kimliği `^[A-Za-z0-9_-]{1,128}$` ile doğrulanır, komut sabit haritadan gelir, klasör `allowedDir` ile sınırlanır. Desteklemeyen motorlarda (agy/cline/commandcode/lmstudio) düz kabuk açılır (`attached:false`). Test: `test/web_terminal.test.ts` (komut haritası + enjeksiyon reddi).
+
+- **LM Studio yerel motor olarak eklendi (2026-11-03):** Yerel LLM sunucusu artık yedinci sınıf motor: web arayüzünde **LM Studio** kartı (takım: siyah, yazma kapalı), model listesi `/v1/models`'ten canlı okunur (`Qwen3.5 4B` gibi etiketler kimlikten türetilir), sunucu kapalıysa motor "kurulu değil" görünür. CLI süreci yok: `LmStudioAdapter.transport = 'http'` → `AgentRunner.startHttpTask` görevi doğrudan OpenAI uyumlu `/v1/chat/completions` SSE akışıyla yürütür; olaylar `task.started → message.delta → task.completed/failed`, iptal `AbortController`. Lease/worktree/port/hesap havuzu devre dışı (motor salt okunur: dosya yazmaz, kabuk çalıştırmaz). TUI'de kendi derisi (`skins.ts` → `lmstudio`, mor başlık + endpoint satırı). Adres `OBS_LMSTUDIO_URL` (varsayılan `http://127.0.0.1:1234/v1`; LM Link ile uzak sunucu olabilir). MCP `run_agent`/`start_task` enum'ları, `AgentType` ve web `/api/config` motor listesi güncellendi. Test: `test/lmstudio.test.ts` (sonda, SSE birleştirme, gerçek yerel HTTP sunucusuyla uçtan uca görev), `web.test.ts`/`web_router.test.ts` motor sırası.
+
+- **Pixel Artist ajanına pixelfx VFX yeteneği (2026-11-03):** Uzman ajan artık tek araç değil, iki araç biliyor. `web/app.js` içindeki `SPECIALIST_ROSTER` kaydı güncellendi: `pxl.js` (statik sprite/tile/sahne) + **pixelfx** (partikül tabanlı hareketli VFX, additive ışık, seed'li determinizm, motora hazır Aseprite çıktısı). Talimat mutlak yolları, tam komut zincirini (`render → check → sheets → record`), kalite barajını (`check.mjs`: 0 fail + 0 uyarı) ve kayıt hijyenini (`Captures\<tarih>\<slug>\`) içeriyor; rozet `pxl + pixelfx`, rol "16x16 Piksel Sanat & Oyun VFX Uzmanı". Yeni beceri dosyası `.agent/skills/pixelfx-vfx/SKILL.md` (iş akışı, kalite barajı, sık hatalar, lisans notu) böylece yetenek yalnız DM'e değil tüm oturumlara açık. Drift koruması: `test/web_specialists.test.ts` roster kaydının araç, baraj ve çıktı sözleşmesini kaybetmediğini doğrular. Not: ajan doğrudan `pixelfx-custom` içinde yazar (kullanıcı kararı).
+
 - **Cline Tier 3 + oturum devamı (2026-11-03):** `src/ingest/cline.ts` (`ClineSessionSource`) `~/.cline/data/sessions/*` dosyalarını salt okunur okur: oturum meta + mesajlar → `task.started`, `message.delta`, `tool.invoked/completed`, `usage.updated`, `task.completed`. Cline dosyaları her turda baştan yazıldığı için offset yerine **mesaj kimliği** izlenir (tekrar kayıt yok); Observatory'nin kendi başlattığı oturum `isManaged` ile tamamen atlanır. `ingest`/`serve` kaynak listeleri `cline` ile genişledi. Ayrıca `ClineAdapter.handleExit`, süreç bitince cwd+istem+zaman eşleşen oturumu `~/.cline/data/sessions` altında bulup göreve yazar (`EventStore.setTaskSessionId`), böylece arayüzden "devam et" `--id` ile çalışır. Test: `test/cline_ingest.test.ts` (3) + adaptör oturum kimliği testi.
 
 - **Faz C: merge öncesi çakışma denetimi (2026-11-03):** `WorktreeManager.checkConflicts` `git merge-tree --write-tree` ile geçici birleştirme hesaplar; çalışma ağacına ve dallara dokunmaz. `GET /api/lease/conflicts` ucu (izinli klasör denetimi) ve görev detayında **Çakışmaları denetle** düğmesi eklendi; çakışan dosyalar listelenir, temizse "çakışma yok" denir. Test: `worktree_acceptance.test.ts` (çakışan/çakışmayan dal + dal değişmemesi), `web.test.ts` (uç yetkileri).

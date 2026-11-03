@@ -1,4 +1,4 @@
-// observatory web [--port 8788]: Claude Code, Codex, OpenCode ve Antigravity (agy) için sohbet arayüzü.
+// observatory web [--port 8788]: Claude Code, Codex, OpenCode, Antigravity (agy) ve yerel LM Studio için sohbet arayüzü.
 // serve.ts'in salt okunur API'sine ek olarak: statik arayüz, görev başlatma (POST /api/run) ve iptal.
 // Güvenlik: yalnızca 127.0.0.1; Host + tam Origin denetimi; yazma uçları rastgele jeton ister (sayfaya meta etiketiyle verilir);
 // çalışma klasörü izinli köklerle sınırlı; varsayılan salt okunur; dangerously_skip_permissions ve danger-full-access yok.
@@ -11,7 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './serve.ts';
 import type { ExtraCtx } from './serve.ts';
+import { createTerminalHub } from './web_terminal.ts';
 import { resolveBinary } from '../core/paths.ts';
+import { probeLmStudio } from '../core/lmstudio.ts';
+import type { LmStatus } from '../core/lmstudio.ts';
 import { AccountPoolManager, globalAccountPool } from '../core/account_pool.ts';
 import type { PooledAgent } from '../core/account_pool.ts';
 import { restoreTree, snapshotTree } from './web_snapshot.ts';
@@ -35,7 +38,7 @@ export const TEAMS: Array<{ id: TeamId; color: string; labelKey: string }> = [
   { id: 'kirmizi', color: '#E5484D', labelKey: 'team.kirmizi' },
   { id: 'siyah', color: '#3A3A3C', labelKey: 'team.siyah' }
 ];
-export interface EngineDef { id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline'; team: TeamId; label: string; color: string; models: ModelDef[]; efforts: string[]; write: boolean; note?: string }
+export interface EngineDef { id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline' | 'lmstudio' | 'copilot'; team: TeamId; label: string; color: string; models: ModelDef[]; efforts: string[]; write: boolean; note?: string }
 
 export const ENGINES: EngineDef[] = [
   { id: 'claude', team: 'turuncu', label: 'Claude Code', color: '#D97757', write: false, efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -60,6 +63,15 @@ export const ENGINES: EngineDef[] = [
     models: [
       { id: '', label: 'Cline (varsayılan)', sub: 'models.cliDefault' },
       { id: 'cline-free/nemotron-3.5-super-vl', label: 'Nemotron 3.5 Super VL', sub: 'models.free' }
+    ] },
+  { id: 'lmstudio', team: 'siyah', label: 'LM Studio', color: '#7C3AED', write: false, efforts: [],
+    note: 'engines.lmstudio.note',
+    // Modeller çalışma anında yerel sunucudan okunur; sunucu kapalıysa bu yedek satır görünür ama motor "kurulu değil" sayılır.
+    models: [{ id: '', label: 'LM Studio (yerel sunucu)', sub: 'models.local' }] },
+  // GitHub Copilot: Education/Pro hesapta yalnızca 'auto' modeli yanıt veriyor (API diğer modelleri reddediyor).
+  { id: 'copilot', team: 'siyah', label: 'GitHub Copilot', color: '#6E40C9', write: true, efforts: ['low', 'medium', 'high'],
+    models: [
+      { id: 'auto', label: 'Copilot Auto', sub: 'models.cliDefault' }
     ] },
   { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: false, efforts: ['low', 'medium', 'high'],
     note: 'engines.agy.note',
@@ -90,8 +102,53 @@ export function humanizeModel(id: string): string {
     .map((t) => (UPPER.has(t) || /^\d+b$/i.test(t) ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1))).join(' ');
 }
 
+/** Oturum kimliği: yalnızca harf, rakam, `_` ve `-`. Kabuk enjeksiyonunu bu tek kapı keser. */
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+export interface TerminalAttach { bin: string; args: string[] }
+
+/**
+ * Motorun kendi "aynı oturuma yeni istemci" komutu. Süreç attach değildir: ConPTY sonradan
+ * verilemez, bu yüzden CLI'nin kendi oturum devam bayrağı kullanılır (opencode arka plan
+ * servisi, claude --resume, codex resume). Kimliği geçersizse ya da motor desteklemiyorsa null.
+ */
+export function terminalAttachCommand(agent: string, sessionId: string): TerminalAttach | null {
+  const id = String(sessionId || '').trim();
+  if (!SESSION_ID_RE.test(id)) return null;
+  switch (String(agent || '').trim().toLowerCase()) {
+    case 'opencode': return { bin: 'opencode', args: ['-s', id] };
+    case 'claude': return { bin: 'claude', args: ['--resume', id] };
+    case 'codex': return { bin: 'codex', args: ['resume', id] };
+    default: return null;
+  }
+}
+
+/**
+ * Windows Terminal'de yeni sekme açar (wt yoksa `cmd /c start`). Komut sabit haritadan gelir,
+ * oturum kimliği SESSION_ID_RE ile doğrulanmıştır; kabuğa ham kullanıcı girdisi geçmez.
+ */
+export function openTerminalTab(cwd: string, attach: TerminalAttach | null): Promise<'wt' | 'cmd' | 'shell'> {
+  const launch = (cmd: string, argv: string[]): Promise<void> => new Promise((resolve, reject) => {
+    const child = spawn(cmd, argv, { cwd, stdio: 'ignore', windowsHide: false, detached: true });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+
+  if (process.platform === 'win32') {
+    const argv = attach ? [attach.bin, ...attach.args] : [];
+    return launch('wt.exe', ['-w', '0', 'nt', '-d', cwd, ...argv])
+      .then(() => 'wt' as const)
+      .catch(() => launch('cmd.exe', ['/c', 'start', 'Observatory', 'cmd.exe', '/k',
+        attach ? [attach.bin, ...attach.args].join(' ') : 'echo.'])
+        .then(() => 'cmd' as const));
+  }
+  const shell = process.env.SHELL || 'sh';
+  const line = attach ? `exec ${[attach.bin, ...attach.args].join(' ')}` : 'exec $SHELL';
+  return launch(shell, ['-lc', line]).then(() => 'shell' as const);
+}
+
 const OPENCODE_TTL_MS = 10 * 60 * 1000;
-function listOpenCodeViaCli(): Promise<string> {
+export function listOpenCodeViaCli(): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(resolveBinary('opencode'), ['models'], { timeout: 20000, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
   });
@@ -265,11 +322,33 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 
+  // Tarayıcı içi terminal (node-pty): varsayılan yalnızca loopback; OBS_TERMINAL=0 kapatır,
+  // OBS_TERMINAL=remote eşleştirilmiş cihazlara da izin verir.
+  const terminalHub = createTerminalHub({
+    attach: terminalAttachCommand,
+    allowedDir,
+    tokenOk,
+    originOk: (origin) => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...remote.origins()].includes(origin),
+    loopbackOnly: process.env.OBS_TERMINAL !== 'remote'
+  });
+
   // OpenCode'un ücretsiz modelleri `opencode models` CLI çıktısından canlı okunur (10 dk önbellek; liste sık değişir)
   let ocModels: ModelDef[] | null = null;
   let ocAt = 0;
   let ocPending: Promise<void> | null = null;
   const listing = opts.opencodeListing || listOpenCodeViaCli;
+  // LM Studio: yerel sunucu durumu 5 sn önbelleklenir; her istekte HTTP'ye gidilmez.
+  const LM_TTL_MS = 5000;
+  let lmStatus: LmStatus | null = null;
+  let lmAt = 0;
+  async function lmStudioNow(): Promise<LmStatus> {
+    if (!lmStatus || Date.now() - lmAt > LM_TTL_MS) {
+      lmStatus = await probeLmStudio({ timeoutMs: 1500 });
+      lmAt = Date.now();
+    }
+    return lmStatus;
+  }
+
   async function enginesNow(): Promise<EngineDef[]> {
     if (!ocModels || Date.now() - ocAt > OPENCODE_TTL_MS) {
       ocPending = ocPending || listing().then(
@@ -278,13 +357,22 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
       ).finally(() => { ocPending = null; });
       if (!ocModels) await ocPending; // ilk açılışta bekle (yaklaşık 1,6 sn); sonrakilerde eski liste hemen döner
     }
-    return ENGINES.map((e) => (e.id === 'opencode' && ocModels ? { ...e, models: ocModels } : e));
+    const lm = await lmStudioNow();
+    return ENGINES.map((e) => {
+      if (e.id === 'opencode' && ocModels) return { ...e, models: ocModels };
+      // LM Studio modelleri sunucudan gelir (yüklü GGUF'lar); sunucu kapalıysa yedek satır korunur.
+      if (e.id === 'lmstudio' && lm.models.length) {
+        return { ...e, models: lm.models.map((m) => ({ id: m.id, label: m.label, sub: 'models.local' })) };
+      }
+      return e;
+    });
   }
 
   const pool = opts.accountPool || (opts.configPath ? new AccountPoolManager({ baseDir: path.dirname(opts.configPath) }) : globalAccountPool);
 
   function engineStatus(db: ExtraCtx['db'], e: EngineDef): { installed: boolean; limitedUntil: number | null } {
-    const installed = fs.existsSync(resolveBinary(e.id));
+    // LM Studio yerel sunucudur: kurulu sayılması için HTTP ucu yanıt vermeli (CLI dosyası aranmaz).
+    const installed = e.id === 'lmstudio' ? lmStatus?.up === true : fs.existsSync(resolveBinary(e.id));
     let limitedUntil: number | null = null;
     try {
       const fail = db.prepare("SELECT data, timestamp FROM events WHERE agent = ? AND type = 'task.failed' ORDER BY timestamp DESC LIMIT 1").get(e.id) as any;
@@ -589,7 +677,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         }
         return true;
       }
-      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove'].includes(url.pathname)) {
+      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/session/terminal', '/api/terminal/open', '/api/terminal/kill', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove'].includes(url.pathname)) {
         // hata yanıtları `code` taşır: arayüz bunu seçili dile çevirir; `error` Türkçe yedek metindir
         const fail = (status: number, code: string, error: string, params: Record<string, unknown> = {}) => { json(status, { code, error, params }); return true; };
         const site = req.headers['sec-fetch-site'];
@@ -598,6 +686,52 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) return fail(415, 'bad_content_type', 'application/json gerekli');
         let b: any;
         try { b = await readJson(req); } catch (e: any) { return fail(e.status || 400, e.status === 413 ? 'too_large' : 'bad_json', e.message); }
+
+        // Aynı oturumu terminalde aç: yeni TUI istemcisi (süreç attach değil, oturum attach).
+        if (url.pathname === '/api/session/terminal') {
+          if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+          const sessionId = String(b.sessionId || '').trim();
+          if (!SESSION_ID_RE.test(sessionId)) return fail(400, 'bad_session', 'geçersiz oturum kimliği');
+          const agent = String(b.agent || '').trim().toLowerCase();
+          const requested = typeof b.cwd === 'string' ? b.cwd.trim() : '';
+          const cwd = requested || folders[0] || roots[0] || scratchDir;
+          if (!cwd || !fs.existsSync(cwd) || !allowedDir(cwd)) return fail(400, 'cwd_forbidden', 'çalışma klasörü izinli köklerin dışında');
+          const attach = terminalAttachCommand(agent, sessionId);
+          try {
+            const mode = await openTerminalTab(path.resolve(cwd), attach);
+            json(200, { ok: true, mode, attached: !!attach, agent, sessionId });
+          } catch (error: any) {
+            console.error('[session.terminal]', error);
+            json(500, { code: 'terminal_failed', error: error?.message || 'terminal açılamadı' });
+          }
+          return true;
+        }
+
+        if (url.pathname === '/api/terminal/open') {
+          if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+          const agent = String(b.agent || '').trim().toLowerCase();
+          const sessionId = String(b.sessionId || '').trim();
+          if (sessionId && !SESSION_ID_RE.test(sessionId)) return fail(400, 'bad_session', 'geçersiz oturum kimliği');
+          const requested = typeof b.cwd === 'string' ? b.cwd.trim() : '';
+          const cwd = requested || folders[0] || roots[0] || scratchDir;
+          if (!cwd || !fs.existsSync(cwd) || !allowedDir(cwd)) return fail(400, 'cwd_forbidden', 'çalışma klasörü izinli köklerin dışında');
+          try {
+            const info = await terminalHub.open({ agent, sessionId, cwd, cols: b.cols, rows: b.rows });
+            json(200, info);
+          } catch (error: any) {
+            if (error?.code === 'pty_unavailable') console.error('[terminal]', error.message);
+            json(error?.status || 500, { code: error?.code || 'terminal_failed', error: error?.message || 'terminal açılamadı' });
+          }
+          return true;
+        }
+
+        if (url.pathname === '/api/terminal/kill') {
+          if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+          const termId = String(b.termId || '').trim();
+          if (!/^term_[a-f0-9]{6,24}$/.test(termId)) return fail(400, 'bad_terminal', 'geçersiz terminal kimliği');
+          json(200, { ok: terminalHub.kill(termId) });
+          return true;
+        }
 
         if (url.pathname === '/api/lease/accept') {
           if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
@@ -861,6 +995,18 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
     }
   });
   server.on('close', () => uiWriter?.close());
+  // WS yükseltmesi: HTTP istek zincirini atlar, bu yüzden jeton + loopback denetimi hub içinde yapılır.
+  server.on('upgrade', (req, socket, head) => {
+    void terminalHub.handleUpgrade(req, socket as any, head).catch((error: any) => {
+      console.error('[terminal.ws]', error?.message || error);
+      try {
+        socket.destroy();
+      } catch {
+        // soket zaten kapanmış
+      }
+    });
+  });
+  server.on('close', () => terminalHub.close());
   return { server, token, port };
 }
 

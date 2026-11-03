@@ -14,6 +14,9 @@ import { OpenCodeAdapter } from '../adapters/opencode_adapter.ts';
 import { FreebuffAdapter } from '../adapters/freebuff_adapter.ts';
 import { CommandCodeAdapter } from '../adapters/commandcode_adapter.ts';
 import { ClineAdapter } from '../adapters/cline_adapter.ts';
+import { LmStudioAdapter } from '../adapters/lmstudio_adapter.ts';
+import { CopilotAdapter } from '../adapters/copilot_adapter.ts';
+import { chatLmStudio } from '../core/lmstudio.ts';
 import { validateCwd } from '../core/paths.ts';
 import { autoLaunchTui } from './tui_launcher.ts';
 import { globalPortAllocator } from './resource_broker.ts';
@@ -60,6 +63,8 @@ export class AgentRunner {
   private accountPool: AccountPoolManager;
   private adapters: Map<string, BaseAdapter> = new Map();
   private activeProcesses: Map<string, ActiveProcessEntry> = new Map();
+  /** HTTP ile yürüyen görevlerin iptal tutamaçları (LM Studio). */
+  private httpTasks: Map<string, AbortController> = new Map();
 
   constructor(store: EventStore = globalStore, accountPool: AccountPoolManager = globalAccountPool) {
     this.store = store;
@@ -71,6 +76,8 @@ export class AgentRunner {
     this.registerAdapter(new FreebuffAdapter());
     this.registerAdapter(new CommandCodeAdapter());
     this.registerAdapter(new ClineAdapter());
+    this.registerAdapter(new LmStudioAdapter());
+    this.registerAdapter(new CopilotAdapter());
   }
 
   registerAdapter(adapter: BaseAdapter): void {
@@ -94,6 +101,11 @@ export class AgentRunner {
     const adapter = this.getAdapter(agent);
     if (!adapter) {
       throw new Error(`Desteklenmeyen veya tanımlanmamış ajan: "${agent}"`);
+    }
+
+    // Süreçsiz motor (LM Studio): CLI spawn edilmez, görev doğrudan HTTP sohbetiyle yürür.
+    if (adapter.transport === 'http') {
+      return this.startHttpTask(adapter, options);
     }
 
     const taskId = 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -340,11 +352,74 @@ export class AgentRunner {
     return this.startTask(options).promise;
   }
 
+  /**
+   * Süreçsiz motor (LM Studio): lease/worktree/port gerekmez, dosya yazılmaz.
+   * Akış parçaları message.delta olarak yazılır; özet store'dan okunur.
+   */
+  private startHttpTask(adapter: BaseAdapter, options: RunTaskOptions): StartedTask {
+    const { prompt, cwd, sessionId = null, model = '', timeoutSeconds = 900 } = options;
+    const taskId = 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    const controller = new AbortController();
+    this.httpTasks.set(taskId, controller);
+    autoLaunchTui();
+
+    this.store.recordEvent(createEvent({
+      taskId,
+      sessionId,
+      agent: adapter.name,
+      tier: 1,
+      type: 'task.started',
+      data: { prompt, cwd: cwd || '', model, timeoutSeconds, transport: 'http' }
+    }));
+
+    const limitSignal = AbortSignal.timeout(Math.max(1, timeoutSeconds) * 1000);
+    const promise = chatLmStudio({
+      model,
+      prompt,
+      signal: AbortSignal.any([controller.signal, limitSignal]),
+      onDelta: (text) => this.store.recordEvent(createEvent({
+        taskId, sessionId, agent: adapter.name, tier: 1, type: 'message.delta', data: { text }
+      }))
+    })
+      .then((res) => {
+        this.store.recordEvent(createEvent({
+          taskId, sessionId, agent: adapter.name, tier: 1, type: 'task.completed',
+          data: { result: res.text, transport: 'http', ...(res.usage ? { usage: res.usage } : {}) }
+        }));
+      })
+      .catch((err: any) => {
+        // İptal zaten cancelTask tarafından yazıldı; ikinci terminal olay yazılmaz.
+        if (controller.signal.aborted) return;
+        this.store.recordEvent(createEvent({
+          taskId, sessionId, agent: adapter.name, tier: 1, type: 'task.failed', data: failureData(String(err?.message ?? err))
+        }));
+      })
+      .finally(() => { this.httpTasks.delete(taskId); })
+      .then(() => {
+        const summary = this.store.getTask(taskId);
+        if (!summary) throw new Error(`Görev özeti bulunamadı: ${taskId}`);
+        return summary;
+      });
+
+    promise.catch(() => undefined);
+    return { taskId, promise, lease: null };
+  }
+
   getTask(taskId: string): TaskSummary | null {
     return this.store.getTask(taskId);
   }
 
   cancelTask(taskId: string, reason: string = 'Kullanıcı tarafından iptal edildi'): boolean {
+    const httpAbort = this.httpTasks.get(taskId);
+    if (httpAbort) {
+      this.store.recordEvent(createEvent({
+        taskId, sessionId: null, agent: 'lmstudio', tier: 1, type: 'task.cancelled', data: { reason }
+      }));
+      httpAbort.abort();
+      this.httpTasks.delete(taskId);
+      return true;
+    }
+
     const entry = this.activeProcesses.get(taskId);
     if (entry) {
       entry.isCancelled = true;
