@@ -3,12 +3,70 @@ import type { StatementSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import type { TaskEvent, TaskSummary } from './types.ts';
 import { detectSpawn, promptKey, promptsMatch, SPAWN_WINDOW_AFTER_MS, SPAWN_WINDOW_BEFORE_MS } from './spawn_link.ts';
 import type { Mission, MissionContract, TaskNode, AgentRun, TaskStatus } from './mission_types.ts';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
+
+/** Repo lease modu: yerinde yazma, izole worktree ya da yalnızca okuma. */
+export type RepoLeaseMode = 'in_place' | 'worktree' | 'read_only';
+/** active: sahibi yaşıyor; quarantined: TTL doldu ama sahiplik devredilmedi; released: kapanmış. */
+export type RepoLeaseStatus = 'active' | 'quarantined' | 'released';
+
+export interface RepoLease {
+  leaseId: string;
+  repoPath: string;
+  taskId: string;
+  agent: string;
+  mode: RepoLeaseMode;
+  worktreePath: string | null;
+  branch: string | null;
+  baseSha: string | null;
+  fencingToken: number;
+  status: RepoLeaseStatus;
+  acquiredAt: number;
+  heartbeatAt: number;
+  expiresAt: number;
+  releasedAt: number | null;
+  releaseReason: string | null;
+}
+
+export interface RepoLeaseAcquireInput {
+  repoPath: string;
+  taskId: string;
+  agent: string;
+  mode: RepoLeaseMode;
+  worktreePath?: string | null;
+  branch?: string | null;
+  baseSha?: string | null;
+  ttlMs?: number;
+  now?: number;
+}
+
+export interface RepoLeaseAcquireResult {
+  granted: boolean;
+  lease: RepoLease | null;
+  /** Yerinde yazma reddedildiyse sahibi olan lease. */
+  blockedBy: RepoLease | null;
+}
+
+/**
+ * Repo yolunu tek biçime indirir: Windows'ta 8.3 kısa ad (`HALILE~1`) ile uzun ad aynı
+ * depoyu gösterebildiği için lease anahtarı kanonik yolla tutulur.
+ */
+export function canonicalRepoPath(repoPath: string): string {
+  const resolved = path.resolve(repoPath);
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch (err: any) {
+    // Yol henüz yoksa (veya izin yoksa) çözümlenmiş hâliyle devam et.
+    return resolved;
+  }
+}
+
 
 /** Max bytes kept per string field (tool input/output values, etc.) to prevent WAL bloat. */
 export const MAX_FIELD_BYTES = 50 * 1024;
@@ -243,6 +301,30 @@ export class SqliteStore {
       );
       CREATE INDEX IF NOT EXISTS idx_agent_runs_task ON agent_runs(task_id);
       CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status);
+
+      -- repo lease: aynı repoda tek "yerinde yazan" ajan; diğerleri worktree'ye izole edilir.
+      -- Kısmi tekil indeks, yarış koşulunda ikinci yerinde yazıcıyı SQLite seviyesinde reddeder.
+      CREATE TABLE IF NOT EXISTS repo_leases (
+        lease_id TEXT PRIMARY KEY,
+        repo_path TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        worktree_path TEXT,
+        branch TEXT,
+        base_sha TEXT,
+        fencing_token INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        acquired_at INTEGER NOT NULL,
+        heartbeat_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        released_at INTEGER,
+        release_reason TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_repo_leases_repo ON repo_leases(repo_path, status);
+      CREATE INDEX IF NOT EXISTS idx_repo_leases_task ON repo_leases(task_id, status);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_repo_leases_single_writer ON repo_leases(repo_path)
+        WHERE status = 'active' AND mode = 'in_place';
     `);
 
     // Safe migrations: parent_task_id on tasks and events
@@ -495,6 +577,13 @@ export class SqliteStore {
     const external = this.prep('PRAGMA data_version').get() as any;
     const local = this.prep('SELECT total_changes() AS n').get() as any;
     return `${external.data_version}:${local.n}`;
+  }
+
+  /** Görevin süreç kimliği (lease kapısı canlılık denetimi için). */
+  getTaskPid(taskId: string): number | null {
+    const row = this.prep('SELECT pid FROM tasks WHERE task_id = ?').get(taskId) as any;
+    const pid = Number(row?.pid);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
   }
 
   /** Reconcile missing terminal events without terminating any OS process. */
@@ -926,6 +1015,140 @@ export class SqliteStore {
       UPDATE agent_runs SET status = ?, completed_at = ?, exit_code = ?, error = ?
       WHERE id = ?
     `).run(status, Date.now(), exitCode ?? null, error || null, id);
+  }
+
+  // ---------------------------------------------------------------- repo leases
+
+  private rowToRepoLease(row: any): RepoLease {
+    return {
+      leaseId: row.lease_id,
+      repoPath: row.repo_path,
+      taskId: row.task_id,
+      agent: row.agent,
+      mode: row.mode,
+      worktreePath: row.worktree_path ?? null,
+      branch: row.branch ?? null,
+      baseSha: row.base_sha ?? null,
+      fencingToken: Number(row.fencing_token),
+      status: row.status,
+      acquiredAt: Number(row.acquired_at),
+      heartbeatAt: Number(row.heartbeat_at),
+      expiresAt: Number(row.expires_at),
+      releasedAt: row.released_at ?? null,
+      releaseReason: row.release_reason ?? null
+    };
+  }
+
+  /**
+   * TTL'i dolmuş lease'leri karantinaya alır. Sahiplik devredilmez ve worktree silinmez:
+   * süreç hâlâ yaşıyor olabilir, bu yüzden karar insana (veya açık bir temizlik çağrısına) bırakılır.
+   */
+  reapRepoLeases(now: number = Date.now()): number {
+    const result = this.prep(`
+      UPDATE repo_leases SET status = 'quarantined', release_reason = 'lease TTL doldu; sahiplik devredilmedi'
+      WHERE status = 'active' AND expires_at <= ?
+    `).run(now);
+    return Number(result.changes ?? 0);
+  }
+
+  /** Repo için yerinde yazma sahibi (active veya karantinada) — varsa döner. */
+  getRepoWriterLease(repoPath: string): RepoLease | null {
+    const row = this.prep(`
+      SELECT * FROM repo_leases
+      WHERE repo_path = ? AND mode = 'in_place' AND status IN ('active','quarantined')
+      ORDER BY acquired_at DESC LIMIT 1
+    `).get(canonicalRepoPath(repoPath)) as any;
+    return row ? this.rowToRepoLease(row) : null;
+  }
+
+  /** Atomik lease edinimi: tek yazma sahibi kuralı SQLite kısmi tekil indeksiyle korunur. */
+  acquireRepoLease(input: RepoLeaseAcquireInput): RepoLeaseAcquireResult {
+    const now = input.now ?? Date.now();
+    const ttlMs = input.ttlMs ?? 60_000;
+    const repoPath = canonicalRepoPath(input.repoPath);
+    const leaseId = 'lease_' + crypto.randomBytes(8).toString('hex');
+
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.reapRepoLeases(now);
+
+      if (input.mode === 'in_place') {
+        const owner = this.getRepoWriterLease(repoPath);
+        if (owner) {
+          this.db.exec('COMMIT;');
+          return { granted: false, lease: null, blockedBy: owner };
+        }
+      }
+
+      const maxRow = this.prep('SELECT MAX(fencing_token) AS t FROM repo_leases WHERE repo_path = ?').get(repoPath) as any;
+      const fencingToken = Number(maxRow?.t ?? 0) + 1;
+
+      this.prep(`
+        INSERT INTO repo_leases (
+          lease_id, repo_path, task_id, agent, mode, worktree_path, branch, base_sha,
+          fencing_token, status, acquired_at, heartbeat_at, expires_at, released_at, release_reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, NULL)
+      `).run(
+        leaseId, repoPath, input.taskId, input.agent, input.mode,
+        input.worktreePath ?? null, input.branch ?? null, input.baseSha ?? null,
+        fencingToken, now, now, now + ttlMs
+      );
+
+      const row = this.prep('SELECT * FROM repo_leases WHERE lease_id = ?').get(leaseId) as any;
+      this.db.exec('COMMIT;');
+      return { granted: true, lease: this.rowToRepoLease(row), blockedBy: null };
+    } catch (err: any) {
+      this.db.exec('ROLLBACK;');
+      // Kısmi tekil indeks ihlali: başka bir süreç araya girdi.
+      if (String(err?.message || '').includes('UNIQUE')) {
+        return { granted: false, lease: null, blockedBy: this.getRepoWriterLease(repoPath) };
+      }
+      throw err;
+    }
+  }
+
+  /** Heartbeat yalnızca doğru fencing token ile kabul edilir (eski sahip yazmaya devam edemez). */
+  heartbeatRepoLease(leaseId: string, fencingToken: number, ttlMs = 60_000, now = Date.now()): boolean {
+    const result = this.prep(`
+      UPDATE repo_leases SET heartbeat_at = ?, expires_at = ?
+      WHERE lease_id = ? AND fencing_token = ? AND status = 'active'
+    `).run(now, now + ttlMs, leaseId, fencingToken);
+    return Number(result.changes ?? 0) > 0;
+  }
+
+  /** Lease'i kapatır; worktree varsa silmez (kabul kapısı/inceleme için kalır). */
+  releaseRepoLease(leaseId: string, reason = 'görev tamamlandı', now = Date.now()): RepoLease | null {
+    this.prep(`
+      UPDATE repo_leases SET status = 'released', released_at = ?, release_reason = ?
+      WHERE lease_id = ? AND status IN ('active','quarantined')
+    `).run(now, reason, leaseId);
+    const row = this.prep('SELECT * FROM repo_leases WHERE lease_id = ?').get(leaseId) as any;
+    return row ? this.rowToRepoLease(row) : null;
+  }
+
+  getRepoLeaseByTask(taskId: string): RepoLease | null {
+    const row = this.prep(`
+      SELECT * FROM repo_leases WHERE task_id = ? AND status = 'active'
+      ORDER BY acquired_at DESC LIMIT 1
+    `).get(taskId) as any;
+    return row ? this.rowToRepoLease(row) : null;
+  }
+
+  getRepoLease(leaseId: string): RepoLease | null {
+    const row = this.prep('SELECT * FROM repo_leases WHERE lease_id = ?').get(leaseId) as any;
+    return row ? this.rowToRepoLease(row) : null;
+  }
+
+  listRepoLeases(options: { repoPath?: string; includeReleased?: boolean; limit?: number } = {}): RepoLease[] {
+    const limit = options.limit ?? 50;
+    const includeReleased = options.includeReleased === true;
+    const statusClause = includeReleased ? '' : " AND status IN ('active','quarantined')";
+    const rows = options.repoPath
+      ? this.prep(`SELECT * FROM repo_leases WHERE repo_path = ?${statusClause} ORDER BY acquired_at DESC LIMIT ?`)
+          .all(canonicalRepoPath(options.repoPath), limit)
+      : this.prep(`SELECT * FROM repo_leases WHERE 1=1${statusClause} ORDER BY acquired_at DESC LIMIT ?`)
+          .all(limit);
+    return (rows as any[]).map((r) => this.rowToRepoLease(r));
   }
 }
 

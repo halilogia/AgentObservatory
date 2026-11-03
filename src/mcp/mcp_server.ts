@@ -11,6 +11,7 @@ import { validateCwd } from '../core/paths.ts';
 import { launchTuiWindow } from '../runtime/tui_launcher.ts';
 import { globalFleetOrchestrator } from '../runtime/fleet_orchestrator.ts';
 import { globalWorktreeManager } from '../runtime/worktree_manager.ts';
+import { globalRepoLeaseManager } from '../runtime/repo_lease.ts';
 import { globalAccountPool } from '../core/account_pool.ts';
 import { publishSchema, updateSchema, patchSchema, deleteSchema, publishUI, updateUI, patchUI, deleteUI, readUI, readUIActions, readUIState, uiText } from '../features/intelligent_ui/index.ts';
 
@@ -140,7 +141,7 @@ export async function startMcpServer(): Promise<void> {
     'run_agent',
     'Executes a task using a local CLI agent (claude, codex, agy, opencode, freebuff, commandcode) with real-time stream ingestion and session support.',
     {
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode']).describe('The target CLI agent'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline']).describe('The target CLI agent'),
       prompt: z.string().describe('Instruction or task prompt'),
       cwd: z.string().optional().describe('Optional working directory (validated)'),
       session_id: z.string().optional().describe('Optional session / thread ID to resume (multi-turn context)'),
@@ -185,7 +186,7 @@ export async function startMcpServer(): Promise<void> {
     'start_task',
     'Starts an agent task in the background and returns the taskId immediately. Use get_task to poll status.',
     {
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode']).describe('The target CLI agent'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline']).describe('The target CLI agent'),
       prompt: z.string().describe('Instruction or task prompt'),
       cwd: z.string().optional().describe('Optional working directory'),
       session_id: z.string().optional().describe('Optional session ID to resume'),
@@ -567,6 +568,95 @@ export async function startMcpServer(): Promise<void> {
           isError: true,
           content: [{ type: 'text', text: `Worktree listeleme hatası: ${err.message}` }]
         };
+      }
+    }
+  );
+
+  // Tool 11: repo_status (lease + worktree görünümü)
+  server.tool(
+    'repo_status',
+    'Shows the repo write lease (single writer), isolated worktree leases and active Git worktrees for a repository.',
+    {
+      repo_path: z.string().describe('Repository root path')
+    },
+    async ({ repo_path }) => {
+      try {
+        const validated = validateCwd(repo_path);
+        const status = globalRepoLeaseManager.repoStatus(validated);
+        const lines = [
+          `### 🧭 Repo Durumu (${status.repoPath})`,
+          `- Git deposu: ${status.isGit ? 'evet' : 'hayır'}`,
+          `- Yerinde yazma sahibi: ${status.writer ? `\`${status.writer.taskId}\` (${status.writer.agent}, ${status.writer.status})` : 'yok'}`
+        ];
+        if (status.leases.length) {
+          lines.push('', '| Lease | Görev | Ajan | Mod | Durum | Worktree |', '|---|---|---|---|---|---|');
+          for (const l of status.leases) {
+            lines.push(`| \`${l.leaseId.slice(0, 14)}…\` | \`${l.taskId}\` | ${l.agent} | ${l.mode} | ${l.status} | ${l.worktreePath ? `\`${l.worktreePath}\`` : '-'} |`);
+          }
+        }
+        if (status.worktrees.length) {
+          lines.push('', '| Worktree | Dal | HEAD |', '|---|---|---|');
+          for (const wt of status.worktrees) {
+            lines.push(`| \`${wt.worktreePath}\` | \`${wt.branch || '(detached)'}\` | \`${wt.headSha.slice(0, 8)}\` |`);
+          }
+        }
+        return { content: [{ type: 'text', text: lines.join('\n') }] };
+      } catch (err: any) {
+        return { isError: true, content: [{ type: 'text', text: `Repo durumu okunamadı: ${err.message}` }] };
+      }
+    }
+  );
+
+  // Tool 12: release_repo_lease (karantinadaki lease'i elle kapat)
+  server.tool(
+    'release_repo_lease',
+    'Releases a repo lease by lease_id. Stale (quarantined) leases are never auto-transferred; this is the explicit human step.',
+    {
+      lease_id: z.string().describe('Lease ID from repo_status'),
+      reason: z.string().optional().describe('Optional release reason')
+    },
+    async ({ lease_id, reason }) => {
+      try {
+        const released = globalRepoLeaseManager.releaseStale(lease_id, reason || 'elle kapatıldı');
+        if (!released) return { isError: true, content: [{ type: 'text', text: `Lease bulunamadı: ${lease_id}` }] };
+        return { content: [{ type: 'text', text: `Lease kapatıldı: \`${released.leaseId}\` (${released.status})` }] };
+      } catch (err: any) {
+        return { isError: true, content: [{ type: 'text', text: `Lease kapatma hatası: ${err.message}` }] };
+      }
+    }
+  );
+
+  // Tool 13: accept_worktree (test kapısı + açık onay; otomatik merge yok)
+  server.tool(
+    'accept_worktree',
+    'Runs the verification command in a disposable gate worktree and merges the branch only if it passes. Requires confirm=true; never merges automatically.',
+    {
+      repo_path: z.string().describe('Repository root path'),
+      source_branch: z.string().describe('Branch created for the isolated task'),
+      target_branch: z.string().optional().describe('Target branch (default: current branch)'),
+      verification_command: z.string().describe('Command that must succeed before merging'),
+      confirm: z.boolean().describe('Explicit approval to merge into the target branch'),
+      timeout_seconds: z.number().optional().default(120).describe('Verification timeout in seconds')
+    },
+    async ({ repo_path, source_branch, target_branch, verification_command, confirm, timeout_seconds }) => {
+      try {
+        const root = validateCwd(repo_path);
+        if (confirm !== true) {
+          return { isError: true, content: [{ type: 'text', text: 'Kabul için confirm=true gerekir; otomatik merge yapılmaz.' }] };
+        }
+        const result = globalWorktreeManager.acceptBranch({
+          repoPath: root,
+          sourceBranch: source_branch,
+          targetBranch: target_branch,
+          verificationCommand: verification_command,
+          timeoutMs: (timeout_seconds || 120) * 1000
+        });
+        const text = result.accepted
+          ? `✅ Kabul edildi: \`${source_branch}\` → \`${target_branch || '(mevcut dal)'}\``
+          : `❌ Kabul edilmedi: ${result.error || 'bilinmeyen hata'}${result.conflictFiles?.length ? `\nÇakışan dosyalar: ${result.conflictFiles.join(', ')}` : ''}`;
+        return { isError: !result.accepted, content: [{ type: 'text', text }], structuredContent: result as unknown as Record<string, unknown> };
+      } catch (err: any) {
+        return { isError: true, content: [{ type: 'text', text: `Kabul hatası: ${err.message}` }] };
       }
     }
   );

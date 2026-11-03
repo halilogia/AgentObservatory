@@ -7,7 +7,7 @@ const S = (globalThis as any).ObsSkins;
 assert.ok(S, 'ObsSkins yüklenmeli');
 
 // motor -> skin
-for (const id of ['claude', 'codex', 'agy', 'opencode', 'commandcode']) assert.strictEqual(S.skinFor(id), id);
+for (const id of ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline']) assert.strictEqual(S.skinFor(id), id);
 assert.deepStrictEqual(S.BADGES.commandcode, { name: 'Command Code', team: 'siyah', symbol: '⚫' });
 assert.strictEqual(S.skinFor('Claude'), 'claude');
 assert.strictEqual(S.skinFor('gemini'), 'generic');

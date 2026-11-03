@@ -2,8 +2,8 @@
 // Saf mantık: DOM yok. Mantık src/ui/skins.ts ile uyumludur (birebir kopya değil, web'e uyarlanmıştır).
 (function (root) {
   'use strict';
-  var IDS = ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'generic'];
-  var BADGES = { commandcode: { name: 'Command Code', team: 'siyah', symbol: '⚫' } };
+  var IDS = ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'generic'];
+  var BADGES = { commandcode: { name: 'Command Code', team: 'siyah', symbol: '⚫' }, cline: { name: 'Cline', team: 'siyah', symbol: '🔷' } };
   var RESULT_LINES = 3, RESULT_WIDTH = 140;
 
   /** motor kimliği -> skin kimliği */

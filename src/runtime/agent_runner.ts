@@ -13,8 +13,11 @@ import { AgyAdapter } from '../adapters/agy_adapter.ts';
 import { OpenCodeAdapter } from '../adapters/opencode_adapter.ts';
 import { FreebuffAdapter } from '../adapters/freebuff_adapter.ts';
 import { CommandCodeAdapter } from '../adapters/commandcode_adapter.ts';
+import { ClineAdapter } from '../adapters/cline_adapter.ts';
 import { validateCwd } from '../core/paths.ts';
 import { autoLaunchTui } from './tui_launcher.ts';
+import { globalRepoLeaseManager, DEFAULT_HEARTBEAT_MS } from './repo_lease.ts';
+import type { RepoLeaseRequestMode } from './repo_lease.ts';
 
 export interface RunTaskOptions {
   agent: string;
@@ -30,6 +33,8 @@ export interface RunTaskOptions {
   model?: string;
   account?: string;
   autoFailover?: boolean;
+  /** Repo yazma izolasyonu. 'off' → lease/worktree mekanizması devre dışı. */
+  repoLease?: RepoLeaseRequestMode | 'off';
   _failoverDepth?: number;
 }
 
@@ -37,6 +42,7 @@ interface ActiveProcessEntry {
   child: ChildProcess;
   timer: NodeJS.Timeout | null;
   inactivityTimer: NodeJS.Timeout | null;
+  leaseHeartbeat: NodeJS.Timeout | null;
   options: RunTaskOptions;
   isCancelled: boolean;
 }
@@ -56,6 +62,7 @@ export class AgentRunner {
     this.registerAdapter(new OpenCodeAdapter());
     this.registerAdapter(new FreebuffAdapter());
     this.registerAdapter(new CommandCodeAdapter());
+    this.registerAdapter(new ClineAdapter());
   }
 
   registerAdapter(adapter: BaseAdapter): void {
@@ -84,12 +91,29 @@ export class AgentRunner {
     const taskId = 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     const validatedCwd = validateCwd(cwd);
 
+    // Repo lease: aynı depoda ikinci yazar varsa görev izole worktree'de çalışır.
+    let effectiveCwd = validatedCwd;
+    let leaseMode: string = 'none';
+    if (options.repoLease !== 'off') {
+      const decision = globalRepoLeaseManager.beginTask({
+        repoPath: validatedCwd,
+        taskId,
+        agent: adapter.name,
+        mode: options.repoLease ?? 'auto'
+      });
+      if (!decision.granted) {
+        throw new Error(decision.reason || `Repo yazma izni alınamadı: ${validatedCwd}`);
+      }
+      effectiveCwd = decision.cwd;
+      leaseMode = decision.mode;
+    }
+
     const prepared = this.accountPool.prepareAccountForTask(adapter.name, options.account);
 
     const cmd = adapter.buildCommand({
       ...options,
       taskId,
-      cwd: validatedCwd,
+      cwd: effectiveCwd,
       effort: options.effort,
       model: options.model
     });
@@ -119,7 +143,7 @@ export class AgentRunner {
       }
 
       // OpenCode may keep waiting for stdin EOF after completing a prompt passed in argv.
-      if (adapter.name === 'opencode' || adapter.name === 'commandcode' || adapter.name === 'codex') child.stdin?.end();
+      if (adapter.name === 'opencode' || adapter.name === 'commandcode' || adapter.name === 'codex' || adapter.name === 'cline') child.stdin?.end();
 
       const defaultModel = adapter.name === 'codex'
         ? (process.env.CODEX_DEFAULT_MODEL || 'gpt-6-astra')
@@ -140,6 +164,7 @@ export class AgentRunner {
         tier: 1,
         type: 'task.started',
         data: { prompt, cwd: cmd.cwd, model: effectiveModel, timeoutSeconds, pid: child.pid,
+          leaseMode,
           executionPolicy: { sandbox: options.sandbox ?? null, dangerouslySkipPermissions: options.dangerouslySkipPermissions === true,
             effort: options.effort ?? null, account: prepared.accountName ?? null } },
         parentTaskId: options.parentTaskId
@@ -167,15 +192,27 @@ export class AgentRunner {
       };
       resetInactivity();
 
+      // Lease kalp atışı: çökme/TTL durumunda sahiplik sessizce devredilmesin diye fencing token ile tazelenir.
+      const leaseHeartbeat: NodeJS.Timeout | null = options.repoLease === 'off'
+        ? null
+        : setInterval(() => {
+            if (!globalRepoLeaseManager.heartbeat(taskId)) {
+              process.stderr.write(`[AgentRunner] Lease heartbeat reddedildi (task ${taskId}); sahiplik kaybedilmiş olabilir.\n`);
+            }
+          }, DEFAULT_HEARTBEAT_MS);
+      leaseHeartbeat?.unref?.();
+
       const clearAllTimers = () => {
         if (timer) clearTimeout(timer);
         if (inactivityTimer) clearTimeout(inactivityTimer);
+        if (leaseHeartbeat) clearInterval(leaseHeartbeat);
       };
 
       const entry: ActiveProcessEntry = {
         child,
         timer,
         inactivityTimer,
+        leaseHeartbeat,
         options,
         isCancelled: false
       };
@@ -203,6 +240,7 @@ export class AgentRunner {
       child.on('error', (err) => {
         clearAllTimers();
         this.activeProcesses.delete(taskId);
+        if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç hatası: ${err.message}`);
         if (!entry.isCancelled) {
           this.store.recordEvent(createEvent({
             taskId,
@@ -219,6 +257,7 @@ export class AgentRunner {
       child.on('close', (code) => {
         clearAllTimers();
         this.activeProcesses.delete(taskId);
+        if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç kapandı (kod ${code ?? 'yok'})`);
 
         // If the task was cancelled, do NOT let handleExit overwrite with task.failed
         if (!entry.isCancelled) {

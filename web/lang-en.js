@@ -89,6 +89,7 @@ ObsI18n.addResources('en', {
   foot: { cwdLocked: 'The folder of this session is not among the allowed folders, message not sent ({{cwd}}). Add the folder and retry.', busy: 'You cannot switch chats while a task is running.', disconnected: 'Connection lost, retrying...', startFailed: 'Could not start: {{msg}}', writeOn: 'Write is on.' },
   engines: {
     commandcode: { note: 'Reads files and answers in plan mode.' },
+    cline: { note: 'Act mode edits files; plan mode is read-only. Auto-approve is on.' },
     claude: { note: 'Permissions cannot be asked in headless mode: read and answer only.' },
     codex: { note: '' },
     opencode: { note: 'In write mode it edits files but does not run shell commands.' },

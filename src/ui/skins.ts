@@ -206,5 +206,6 @@ export function buildSkin(id: SkinId, paint: Paint): Skin {
 
 export function skinIdForAgent(agent: string): SkinId {
   const a = String(agent).toLowerCase();
+  // Cline için özel TUI derisi yok: genel deriye düşer (web'de kendi rozeti var).
   return a === 'claude' || a === 'codex' || a === 'agy' || a === 'opencode' ? a : 'generic';
 }

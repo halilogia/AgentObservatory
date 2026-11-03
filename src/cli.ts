@@ -111,6 +111,10 @@ async function main(): Promise<void> {
     const { runDoctor } = await import('./commands/doctor.ts');
     await runDoctor(args.slice(1));
     process.exit(0);
+  } else if (command === 'lease-gate') {
+    const { runLeaseGate } = await import('./commands/lease_gate_cmd.ts');
+    runLeaseGate(args.slice(1));
+    process.exit(process.exitCode || 0);
   } else if (command === 'serve') {
     const { startServer } = await import('./commands/serve.ts');
     const pIdx = args.indexOf('--port');
@@ -168,6 +172,7 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts doctor [--live]        - Kurulu ajanları ve (--live) gerçek yanıtı denetler');
     console.log('  node --experimental-strip-types src/cli.ts serve [--port 8787]     - Olayları HTTP + SSE ile yayınlar');
     console.log('  node --experimental-strip-types src/cli.ts accounts <list|save|switch|clear|remove> [agy|claude] [ad] - Çoklu hesap havuzu ve kota failover yönetimi');
+    console.log('  node --experimental-strip-types src/cli.ts lease-gate [--status|--install] [--repo <yol>] - Commit/push anında repo lease kapısı (ham ajan çakışmalarını da kapsar)');
   }
 }
 

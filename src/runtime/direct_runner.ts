@@ -40,7 +40,7 @@ export interface DirectResult {
   durationMs: number;
 }
 
-export const DEFAULT_CANDIDATES = ['claude', 'codex', 'opencode', 'agy', 'commandcode'];
+export const DEFAULT_CANDIDATES = ['claude', 'codex', 'opencode', 'agy', 'commandcode', 'cline'];
 
 /** Kota dolan ajanların bekleme bitiş zamanını tutar (süreç içi). */
 export class QuotaTracker {

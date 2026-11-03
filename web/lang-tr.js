@@ -89,6 +89,7 @@ ObsI18n.addResources('tr', {
   foot: { cwdLocked: 'Bu oturumun klasörü izinli klasörler arasında değil, mesaj gönderilmedi ({{cwd}}). Klasörü ekleyip yeniden dene.', busy: 'Görev çalışırken sohbet değiştirilemez.', disconnected: 'Bağlantı koptu, yeniden deneniyor...', startFailed: 'Başlatılamadı: {{msg}}', writeOn: 'Yazma açık.' },
   engines: {
     commandcode: { note: 'Plan modunda dosyaları okur ve yanıt verir.' },
+    cline: { note: 'Act modunda dosya düzenler; plan modu salt okunur. Otomatik onay açık.' },
     claude: { note: 'Headless modda izin sorulamaz: yalnızca okuma ve yanıt.' },
     codex: { note: '' },
     opencode: { note: 'Yazma kipinde dosya düzenler, kabuk komutu çalıştırmaz.' },

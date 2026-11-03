@@ -52,6 +52,12 @@ export function resolveBinary(name: string): string {
       path.join(home, 'AppData', 'Roaming', 'npm', 'freebuff.cmd'),
       path.join(home, '.freebuff', 'bin', 'freebuff.exe'),
       'freebuff'
+    ],
+    cline: [
+      path.join(home, 'AppData', 'Roaming', 'npm', 'cline.cmd'),
+      path.join(home, '.cline', 'bin', 'cline.exe'),
+      path.join(home, '.local', 'bin', 'cline'),
+      'cline'
     ]
   };
 

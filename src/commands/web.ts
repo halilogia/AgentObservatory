@@ -33,7 +33,7 @@ export const TEAMS: Array<{ id: TeamId; color: string; labelKey: string }> = [
   { id: 'kirmizi', color: '#E5484D', labelKey: 'team.kirmizi' },
   { id: 'siyah', color: '#3A3A3C', labelKey: 'team.siyah' }
 ];
-export interface EngineDef { id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode'; team: TeamId; label: string; color: string; models: ModelDef[]; efforts: string[]; write: boolean; note?: string }
+export interface EngineDef { id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline'; team: TeamId; label: string; color: string; models: ModelDef[]; efforts: string[]; write: boolean; note?: string }
 
 export const ENGINES: EngineDef[] = [
   { id: 'claude', team: 'turuncu', label: 'Claude Code', color: '#D97757', write: false, efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -53,6 +53,12 @@ export const ENGINES: EngineDef[] = [
     ] },
   { id: 'commandcode', team: 'siyah', label: 'Command Code', color: '#3A3A3C', write: false, efforts: [],
     note: 'engines.commandcode.note', models: [{ id: '', label: 'Command Code', sub: 'models.cliDefault' }] },
+  { id: 'cline', team: 'siyah', label: 'Cline', color: '#0EA5E9', write: true, efforts: ['low', 'medium', 'high', 'xhigh'],
+    note: 'engines.cline.note',
+    models: [
+      { id: '', label: 'Cline (varsayılan)', sub: 'models.cliDefault' },
+      { id: 'cline-free/nemotron-3.5-super-vl', label: 'Nemotron 3.5 Super VL', sub: 'models.free' }
+    ] },
   { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: false, efforts: ['low', 'medium', 'high'],
     note: 'engines.agy.note',
     models: [

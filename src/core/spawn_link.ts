@@ -12,7 +12,7 @@ export const SPAWN_WINDOW_AFTER_MS = 5 * 60_000;
 
 const MCP_TOOL_RE = /(?:^|[_.:\-/])(run_agent|start_task|run_codex|run_claude|run_agy)$/i;
 const MCP_AGENT: Record<string, AgentType | null> = { run_agent: null, start_task: null, run_codex: 'codex', run_claude: 'claude', run_agy: 'agy' };
-const AGENTS = new Set<AgentType>(['claude', 'codex', 'agy', 'hermes', 'ollama', 'opencode', 'freebuff', 'commandcode']);
+const AGENTS = new Set<AgentType>(['claude', 'codex', 'agy', 'hermes', 'ollama', 'opencode', 'freebuff', 'commandcode', 'cline']);
 
 /** CLI çağrısı: ikili adı + istemi taşıyan alt komut/bayrak (istem bundan sonraki ilk tırnaklı argümandır). */
 const CLI_RE = /(?:^|[\s;&|(`"'\\/])(codex|claude|agy|opencode)(?:\.exe|\.cmd|\.ps1)?\s+([^\n]*)/gi;
