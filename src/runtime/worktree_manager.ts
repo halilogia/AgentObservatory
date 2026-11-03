@@ -119,6 +119,19 @@ export class WorktreeManager {
     }
   }
 
+  /** Worktree ise ana depoyu, değilse kendisini döndürür (merge hedefi daima ana depodur). */
+  mainRepoOf(repoPath: string): string {
+    const resolved = path.resolve(repoPath);
+    try {
+      const common = this.runGit(resolved, ['rev-parse', '--git-common-dir']);
+      const commonAbs = path.resolve(resolved, common);
+      return path.basename(commonAbs).toLowerCase() === '.git' ? path.dirname(commonAbs) : resolved;
+    } catch (err: any) {
+      process.stderr.write(`[WorktreeManager] Ana depo çözülemedi (${resolved}): ${err.message}\n`);
+      return resolved;
+    }
+  }
+
   /**
    * Verifies if the path is a valid Git repository.
    */

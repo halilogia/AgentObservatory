@@ -166,6 +166,25 @@
   }
   const renderMd = (box, text) => ObsMd.render(document, box, text, { onCopy: copyText, copyLabel: t('common.copy') });
 
+  /** İzole worktree dalını test kapısından geçirip ana dala birleştirir; onay kullanıcıdan alınır. */
+  async function acceptWorktree(task) {
+    const repo = task.leaseWorktree || task.cwd;
+    if (!repo || !task.leaseBranch) return;
+    const command = window.prompt(t('lease.acceptCommand'), 'npm test');
+    if (!command) return;
+    if (!window.confirm(t('lease.acceptConfirm', { branch: task.leaseBranch }))) return;
+    try {
+      const result = await api('/api/lease/accept', { repoPath: repo, sourceBranch: task.leaseBranch, verificationCommand: command, confirm: true });
+      window.alert(t('lease.accepted', { branch: task.leaseBranch }) + (result.merged ? '' : ' · ' + (result.error || '')));
+    } catch (err) {
+      const info = (err && err.info) || {};
+      const conflicts = Array.isArray(info.conflictFiles) && info.conflictFiles.length
+        ? '\n' + t('lease.conflicts') + '\n· ' + info.conflictFiles.join('\n· ')
+        : '';
+      window.alert(apiMsg(err) + conflicts);
+    }
+  }
+
   function toolKind(name) {
     const n = String(name || '').toLowerCase();
     if (['edit', 'write', 'patch', 'multiedit', 'notebookedit'].includes(n)) return 'diff';
@@ -1192,6 +1211,9 @@
       prompt: String(raw.prompt || ''),
       model: String(raw.model || ''),
       cwd: String(raw.cwd ?? raw.workingDir ?? raw.working_dir ?? ''),
+      leaseId: String(raw.lease_id ?? raw.leaseId ?? ''),
+      leaseBranch: String(raw.lease_branch ?? raw.leaseBranch ?? ''),
+      leaseWorktree: String(raw.lease_worktree ?? raw.leaseWorktree ?? ''),
       start,
       end,
       duration: Number(raw.durationMs ?? raw.duration_ms ?? 0) || (end && start ? end - start : 0),
@@ -1723,6 +1745,29 @@
       cwdBlock.appendChild(el('div', 'hud-muted', 'Dizin bilgisi kayıtlı değil.'));
     }
     panel.appendChild(cwdBlock);
+
+    if (task.leaseBranch || task.leaseWorktree) {
+      const isoBlock = el('div', 'hud-block');
+      const isoHead = el('div', 'hud-block-head');
+      isoHead.append(el('span', 'hud-block-title', 'İzole çalışma'));
+      isoBlock.appendChild(isoHead);
+      if (task.leaseBranch) isoBlock.appendChild(el('div', 'hud-muted', 'Dal: ' + task.leaseBranch));
+      if (task.leaseWorktree) {
+        const wtBtn = el('button', 'hud-cwd');
+        wtBtn.type = 'button'; wtBtn.title = task.leaseWorktree + ' · kopyala';
+        const wtHint = el('span', 'hud-copy-hint', 'kopyala');
+        wtBtn.append(el('span', 'hud-cwd-ico', '🌿'), el('span', 'hud-cwd-text', task.leaseWorktree), wtHint);
+        wtBtn.onclick = () => copyText(task.leaseWorktree, wtHint);
+        isoBlock.appendChild(wtBtn);
+      }
+      if (task.leaseBranch) {
+        const acceptBtn = el('button', 'hud-btn', 'Kabul et');
+        acceptBtn.type = 'button';
+        acceptBtn.onclick = () => acceptWorktree(task);
+        isoBlock.appendChild(acceptBtn);
+      }
+      panel.appendChild(isoBlock);
+    }
 
     const toolBlock = el('div', 'hud-block');
     const toolHead = el('div', 'hud-block-head');
@@ -2630,6 +2675,10 @@
       }
       const r = await api('/api/run', { engine: e.id, model: m.id, effort: runEffort || undefined, prompt: sendText, mode: runMode, cwd: runCwd, sessionId: resume });
       rec.taskId = r.taskId; views.set(r.taskId, view); uiTargets.set(r.taskId, view); hydrateUI(view); st.running = r.taskId;
+      if (r.lease && r.lease.mode === 'worktree') {
+        rec.notice = { text: t('lease.isolated', { branch: r.lease.branch || 'observatory' }) };
+        view.content.appendChild(el('div', 'notice', noticeText(rec.notice)));
+      }
       const buffered = early.filter((x) => x.taskId === r.taskId); early = early.filter((x) => x.taskId !== r.taskId);
       buffered.forEach(onEvent); refreshSend();
     } catch (err) {

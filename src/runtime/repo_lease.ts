@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import { globalSqlite } from '../core/sqlite_store.ts';
 import type { RepoLease, RepoLeaseMode, SqliteStore } from '../core/sqlite_store.ts';
 import { WorktreeManager, globalWorktreeManager } from './worktree_manager.ts';
@@ -93,6 +94,7 @@ export class RepoLeaseManager {
 
     // İzole çalışma: her zaman yeni worktree + kendi lease satırı.
     const created = this.worktrees.createAgentWorktree(repoPath, options.taskId);
+    this.linkWorktreeDependencies(repoPath, created.worktreePath);
     const lease = this.store.acquireRepoLease({
       repoPath,
       taskId: options.taskId,
@@ -177,8 +179,27 @@ export class RepoLeaseManager {
     return this.store.releaseRepoLease(leaseId, reason);
   }
 
+  /**
+   * Worktree'de bağımlılık klasörü yok (git ignored). OBSERVATORY_WORKTREE_LINK_DEPS=1 ise
+   * node_modules/.venv/vendor ana depodan junction ile bağlanır: kurulum maliyeti yok, sürüm karışma riski var.
+   */
+  private linkWorktreeDependencies(repoPath: string, worktreePath: string): void {
+    if (process.env.OBSERVATORY_WORKTREE_LINK_DEPS !== '1') return;
+    for (const name of ['node_modules', '.venv', 'vendor']) {
+      const source = path.join(repoPath, name);
+      const target = path.join(worktreePath, name);
+      if (!fs.existsSync(source) || fs.existsSync(target)) continue;
+      try {
+        fs.symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
+      } catch (linkErr: any) {
+        process.stderr.write(`[RepoLease] ${name} bağlanamadı (${target}): ${linkErr.message}\n`);
+      }
+    }
+  }
+
   repoStatus(repoPath: string): {
     repoPath: string;
+    mainRepo: string;
     isGit: boolean;
     writer: RepoLease | null;
     leases: RepoLease[];
@@ -186,17 +207,18 @@ export class RepoLeaseManager {
   } {
     const resolved = path.resolve(repoPath);
     const isGit = this.worktrees.isGitRepo(resolved);
+    const mainRepo = isGit ? this.worktrees.mainRepoOf(resolved) : resolved;
     return {
       repoPath: resolved,
+      mainRepo,
       isGit,
       writer: this.store.getRepoWriterLease(resolved),
       leases: this.store.listRepoLeases({ repoPath: resolved }),
-      worktrees: isGit ? this.worktrees.listWorktrees(resolved) : []
+      worktrees: isGit ? this.worktrees.listWorktrees(mainRepo) : []
     };
   }
 
-  private safeHeadSha(repoPath: string): string | null {
-    try {
+  private safeHeadSha(repoPath: string): string | null {    try {
       return this.worktrees.getHeadSha(repoPath);
     } catch (shaErr: any) {
       process.stderr.write(`[RepoLease] HEAD SHA okunamadı (${repoPath}): ${shaErr.message}\n`);

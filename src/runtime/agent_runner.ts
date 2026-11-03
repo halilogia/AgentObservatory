@@ -47,6 +47,13 @@ interface ActiveProcessEntry {
   isCancelled: boolean;
 }
 
+export interface StartedTask {
+  taskId: string;
+  promise: Promise<TaskSummary>;
+  /** İzole çalışma bilgisi (worktree) — yoksa null. */
+  lease: { leaseId: string; mode: string; branch: string | null; worktreePath: string | null } | null;
+}
+
 export class AgentRunner {
   private store: EventStore;
   private accountPool: AccountPoolManager;
@@ -73,7 +80,7 @@ export class AgentRunner {
     return this.adapters.get(String(agentName).toLowerCase()) || null;
   }
 
-  startTask(options: RunTaskOptions): { taskId: string; promise: Promise<TaskSummary> } {
+  startTask(options: RunTaskOptions): StartedTask {
     const {
       agent,
       prompt,
@@ -315,7 +322,11 @@ export class AgentRunner {
       // The failure is already recorded to eventStore/SQLite above via task.failed
     });
 
-    return { taskId, promise };
+    return {
+      taskId,
+      promise,
+      lease: leaseId ? { leaseId, mode: leaseMode, branch: leaseBranch, worktreePath: leaseWorktree } : null
+    };
   }
 
   async runTask(options: RunTaskOptions): Promise<TaskSummary> {

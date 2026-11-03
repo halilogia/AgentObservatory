@@ -108,6 +108,28 @@ test('repo lease: heartbeat yalnizca dogru fencing token ile tazelenir, TTL dolu
   }
 });
 
+test('repo lease: OBSERVATORY_WORKTREE_LINK_DEPS=1 iken node_modules worktree ye baglanir', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-lease-deps-'));
+  const store = new SqliteStore(':memory:');
+  const manager = new RepoLeaseManager(store, new WorktreeManager());
+  const previous = process.env.OBSERVATORY_WORKTREE_LINK_DEPS;
+  process.env.OBSERVATORY_WORKTREE_LINK_DEPS = '1';
+  try {
+    const repo = makeGitRepo(tempRoot);
+    fs.mkdirSync(path.join(repo, 'node_modules'));
+    fs.writeFileSync(path.join(repo, 'node_modules', 'marker.txt'), 'ok\n');
+
+    manager.beginTask({ repoPath: repo, taskId: 'task_a', agent: 'claude' });
+    const isolated = manager.beginTask({ repoPath: repo, taskId: 'task_b', agent: 'codex' });
+    assert.equal(isolated.mode, 'worktree');
+    assert.equal(fs.existsSync(path.join(isolated.cwd, 'node_modules', 'marker.txt')), true, 'bagimlilik klasoru gorunmeli');
+  } finally {
+    if (previous === undefined) delete process.env.OBSERVATORY_WORKTREE_LINK_DEPS;
+    else process.env.OBSERVATORY_WORKTREE_LINK_DEPS = previous;
+    store.close();
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
 test('repo lease: cleanup worktree ve dali siler', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-lease-cleanup-'));
   const store = new SqliteStore(':memory:');

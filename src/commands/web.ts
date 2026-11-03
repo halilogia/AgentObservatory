@@ -23,6 +23,8 @@ import { globalTasteStore } from '../core/taste_store.ts';
 import { listUI, readUI, readUIActions, submitUI, UIError, readUIState, uiContinuationSource, readUIContinuation, claimUIContinuation, finishUIContinuation, continueSchema, deleteUI } from '../features/intelligent_ui/index.ts';
 import type { UIDocument } from '../features/intelligent_ui/index.ts';
 import { SqliteStore } from '../core/sqlite_store.ts';
+import { globalRepoLeaseManager } from '../runtime/repo_lease.ts';
+import { globalWorktreeManager } from '../runtime/worktree_manager.ts';
 
 export interface ModelDef { id: string; label: string; sub: string }
 export type TeamId = 'turuncu' | 'mavi' | 'kirmizi' | 'siyah';
@@ -548,6 +550,18 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
       }
 
       // ---- yazan uçlar: jeton + aynı köken ----
+      // Repo lease durumu: arayüz çakışma diyaloğu ve görev kartı için (salt okuma).
+      if (method === 'GET' && url.pathname === '/api/lease') {
+        const repo = url.searchParams.get('repo') || '';
+        if (!repo || !fs.existsSync(repo) || !allowedDir(repo)) { json(403, { code: 'bad_repo', error: 'klasör izinli değil' }); return true; }
+        try {
+          json(200, globalRepoLeaseManager.repoStatus(repo));
+        } catch (error: any) {
+          json(400, { code: 'lease_failed', error: error.message });
+        }
+        return true;
+      }
+
       if (method === 'GET' && url.pathname === '/api/ui') {
         const id = url.searchParams.get('id');
         if (id) {
@@ -560,7 +574,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         }
         return true;
       }
-      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove'].includes(url.pathname)) {
+      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove'].includes(url.pathname)) {
         // hata yanıtları `code` taşır: arayüz bunu seçili dile çevirir; `error` Türkçe yedek metindir
         const fail = (status: number, code: string, error: string, params: Record<string, unknown> = {}) => { json(status, { code, error, params }); return true; };
         const site = req.headers['sec-fetch-site'];
@@ -569,6 +583,30 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) return fail(415, 'bad_content_type', 'application/json gerekli');
         let b: any;
         try { b = await readJson(req); } catch (e: any) { return fail(e.status || 400, e.status === 413 ? 'too_large' : 'bad_json', e.message); }
+
+        if (url.pathname === '/api/lease/accept') {
+          if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+          const repo = String(b.repoPath || '');
+          if (!repo || !fs.existsSync(repo) || !allowedDir(repo)) return fail(403, 'bad_repo', 'klasör izinli değil');
+          if (b.confirm !== true) return fail(409, 'confirm_required', 'Kabul için açık onay gerekli');
+          const branch = String(b.sourceBranch || '').trim();
+          const command = String(b.verificationCommand || '').trim();
+          if (!branch || !command) return fail(400, 'missing_fields', 'dal ve doğrulama komutu zorunlu');
+          try {
+            const result = globalWorktreeManager.acceptBranch({
+              repoPath: globalWorktreeManager.mainRepoOf(repo),
+              sourceBranch: branch,
+              targetBranch: b.targetBranch ? String(b.targetBranch) : undefined,
+              verificationCommand: command,
+              timeoutMs: Math.min(Math.max(Number(b.timeoutSeconds) || 120, 5), 1800) * 1000
+            });
+            json(result.accepted ? 200 : 409, result);
+          } catch (error: any) {
+            console.error('[lease.accept]', error);
+            json(500, { error: 'Kabul işlemi başarısız.' });
+          }
+          return true;
+        }
 
         if (url.pathname === '/api/ui/delete') {
           if (remote.deviceOf(req) && !remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
@@ -788,7 +826,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         const agyEffort = model.id === 'gemini-4-argon' ? (effort === 'low' || effort === 'high' ? effort : 'medium') : (effort === 'low' ? 'low' : 'high');
         const modelId = engine.id === 'agy' ? `${model.id}-${agyEffort}` : model.id;
         const runner = await getRunner();
-        const { taskId, promise } = runner.startTask({
+        const started = runner.startTask({
           agent: engine.id, prompt: b.prompt, cwd: path.resolve(cwd), model: modelId,
           effort: engine.id === 'claude' || engine.id === 'codex' ? effort : undefined,
           sandbox: write ? 'workspace-write' : 'read-only',
@@ -796,9 +834,12 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
           account: typeof b.account === 'string' && b.account.trim() ? b.account.trim() : undefined,
           dangerouslySkipPermissions: false, timeoutSeconds: 900
         });
+        const taskId = started.taskId;
         active.add(taskId);
-        promise.catch(() => undefined).finally(() => active.delete(taskId));
-        json(200, { taskId, engine: engine.id, model: modelId });
+        started.promise.catch(() => undefined).finally(() => active.delete(taskId));
+        // İzole çalışma bilgisi arayüze döner: kullanıcı görevin worktree'de olduğunu görsün.
+        const lease = (started as any).lease ?? null;
+        json(200, { taskId, engine: engine.id, model: modelId, lease });
         return true;
       }
       return false;

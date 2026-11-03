@@ -72,6 +72,19 @@ try {
   assert.ok(cfg.projects.some((p: any) => p.name === 'proj'), 'proje listesi');
   assert.ok(cfg.defaultCwd.startsWith(root) && cfg.defaultCwd !== root, 'varsayılan klasör kök değil, bir proje olmalı');
   assert.ok(cfg.engines.every((e: any) => typeof e.installed === 'boolean'));
+
+  // repo lease ucu: izinli klasör 200, dışarısı 403; kabul ucu onay olmadan 409
+  const leaseOk = await fetch(base + '/api/lease?repo=' + encodeURIComponent(path.join(root, 'proj')));
+  assert.strictEqual(leaseOk.status, 200, 'lease ucu izinli klasörü kabul etmeli');
+  const leaseBody = await leaseOk.json() as any;
+  assert.ok(Array.isArray(leaseBody.leases) && Array.isArray(leaseBody.worktrees), 'lease yanıtı leases/worktrees taşımalı');
+  assert.strictEqual(typeof leaseBody.isGit, 'boolean');
+  const leaseDenied = await fetch(base + '/api/lease?repo=' + encodeURIComponent(os.tmpdir()));
+  assert.strictEqual(leaseDenied.status, 403, 'izinli olmayan klasör reddedilmeli');
+  const acceptNoConfirm = await post('/api/lease/accept', { repoPath: path.join(root, 'proj'), sourceBranch: 'observatory/x', verificationCommand: 'node --version' });
+  assert.strictEqual(acceptNoConfirm.status, 409, 'onaysız kabul reddedilmeli');
+  const acceptNoToken = await fetch(base + '/api/lease/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repoPath: path.join(root, 'proj'), sourceBranch: 'observatory/x', verificationCommand: 'node --version', confirm: true }) });
+  assert.strictEqual(acceptNoToken.status, 403, 'jetonsuz kabul reddedilmeli');
   // OpenCode modelleri CLI listesinden: yalnızca opencode/ ücretsiz modelleri, tekrarsız, big-pickle önce
   const oc = cfg.engines.find((e: any) => e.id === 'opencode');
   assert.deepStrictEqual(oc.models.map((m: any) => m.id), ['opencode/big-pickle', 'opencode/glm-5.3-flash-free', 'opencode/nemotron-3.5-super-vl-free']);

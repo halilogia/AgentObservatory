@@ -441,6 +441,19 @@ main[hidden], .dock[hidden] { display: none !important; }
   text-align: left;
 }
 .hud-cwd:hover { border-color: var(--border-strong); }
+.hud-btn {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.hud-btn:hover { border-color: var(--border-strong); background: var(--hover, var(--sunken)); }
+.hud-btn:focus-visible { outline: 2px solid var(--accent, var(--border-strong)); outline-offset: 2px; }
 .hud-cwd-ico { flex: none; font-size: 11px; }
 .hud-cwd-text {
   flex: 1;

@@ -60,8 +60,8 @@ export function startServer(opts: { port?: number; host?: string; dbPath?: strin
   }
 
   const q = {
-    tasks: db.prepare("SELECT t.*, (SELECT json_extract(e.data, '$.cwd') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS cwd FROM tasks t ORDER BY t.start_time DESC LIMIT ?"),
-    task: db.prepare("SELECT t.*, (SELECT json_extract(e.data, '$.cwd') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS cwd FROM tasks t WHERE t.task_id = ?"),
+    tasks: db.prepare("SELECT t.*, (SELECT json_extract(e.data, '$.cwd') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS cwd, (SELECT json_extract(e.data, '$.leaseId') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_id, (SELECT json_extract(e.data, '$.leaseBranch') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_branch, (SELECT json_extract(e.data, '$.leaseWorktree') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_worktree FROM tasks t ORDER BY t.start_time DESC LIMIT ?"),
+    task: db.prepare("SELECT t.*, (SELECT json_extract(e.data, '$.cwd') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS cwd, (SELECT json_extract(e.data, '$.leaseId') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_id, (SELECT json_extract(e.data, '$.leaseBranch') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_branch, (SELECT json_extract(e.data, '$.leaseWorktree') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_worktree FROM tasks t WHERE t.task_id = ?"),
     taskEvents: db.prepare('SELECT rowid AS seq, * FROM events WHERE task_id = ? ORDER BY rowid'),
     since: db.prepare('SELECT rowid AS seq, * FROM events WHERE rowid > ? ORDER BY rowid LIMIT 500'),
     maxSeq: db.prepare('SELECT COALESCE(MAX(rowid), 0) AS m FROM events')

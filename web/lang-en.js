@@ -3,7 +3,17 @@ ObsI18n.addResources('en', {
   app: { title: 'Agent Observatory' },
   ui: { answers: 'Visual answers ↗', all: 'All visual answers', back: '← Agent Observatory', loading: 'Loading visual answer…', empty: 'No visual answers yet. They appear here when an agent uses the ui_publish tool.', error: 'Could not load the visual answer', search: 'Search title, agent or summary', count: '{{count}} visual answers', blocks: '{{count}} blocks', delete: 'Delete', deleteConfirm: 'Delete this visual answer? This cannot be undone.' },
   'api.read_only': 'This device is read only.',
+  'api.bad_repo': 'This folder is outside the allowed roots.',
+  'api.confirm_required': 'Explicit approval is required to accept.',
+  'api.missing_fields': 'Branch and verification command are required.',
   common: { copy: 'Copy', copied: 'Copied', thinking: 'Thinking process' },
+  lease: {
+    acceptCommand: 'Verification command before merging',
+    acceptConfirm: '{{branch}} will be merged into the main branch. Approve?',
+    accepted: '{{branch}} accepted.',
+    conflicts: 'Conflicting files:',
+    isolated: 'This task runs in an isolated worktree: {{branch}}. The main folder belongs to another writer.'
+  },
   perm: { request: 'Approval Request', approve: '✓ Allow (Yes)', reject: '✗ Deny (No)', approved: '✓ Allowed', rejected: '✗ Denied' },
   nav: { newChat: 'New chat', toggle: 'Show or hide history', history: 'Chat history', office: 'Nexus 3D Office' },
   rc: { start: 'Starting…', read: 'Reading {{count}} files', term: 'Running command', diff: 'Editing files', task: 'Running subtask', generic: 'Using a tool', step: 'Step {{n}}', more: '… +{{n}} lines', stop: 'Stop', verbRead: 'Read', verbReading: 'Reading', verbEdited: 'Edited', verbEditing: 'Editing', verbRan: 'Ran', verbRunning: 'Running', verbSearched: 'Searched', verbSearching: 'Searching', verbTested: 'Tests passed', verbTesting: 'Testing', verbTask: 'Subtask', verbTool: 'Tool', toggle: 'Show or hide detailed view', open: 'Open run' },
