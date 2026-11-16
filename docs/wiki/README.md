@@ -23,6 +23,7 @@ Benzetme: şantiyedeki kamera ve kayıt cihazı. Ustalar (ajanlar) işini yapar;
 | 13 | [Sohbet arayüzü (web)](13-sohbet-arayuzu-web.md) | `observatory web`: model seçicili sohbet sayfası (Claude Code, Codex, OpenCode, agy) |
 | 14 | [Telefondan erişim](14-telefondan-erisim.md) | Tailscale ile telefondan sohbet; CLI bilgisayarda çalışır; eşleştirme kodu, cihaz çerezi, yazma izni |
 | 15 | [Görsel yanıtlar (Intelligent UI)](15-gorsel-yanitlar.md) | `ui_publish` / `ui_update` / `ui_patch` / `ui_read` / `ui_delete`; bloklar, form devamı, diyagram, güvenlik |
+| 16 | [Otonom görev döngüsü](16-otonom-gorev-dongusu.md) | `autonomous_queue`: TUI [A] ekranı, Web HUD sekmesi, REST API, kesintisiz zincirleme kilometre taşları |
 
 ## Tek cümlede
 Bir ajanı başlat → çıktısını satır satır oku → ortak "olay" biçimine çevir → SQLite dosyasına yaz → ekran, MCP ve 3D aynı dosyadan oku.
