@@ -28,6 +28,7 @@ import type { UIDocument } from '../features/intelligent_ui/index.ts';
 import { SqliteStore } from '../core/sqlite_store.ts';
 import { globalRepoLeaseManager } from '../runtime/repo_lease.ts';
 import { globalWorktreeManager } from '../runtime/worktree_manager.ts';
+import { getQueueStatus, startOrResumeLoop, stopLoop, addMilestone } from '../core/autonomous_queue.ts';
 
 export interface ModelDef { id: string; label: string; sub: string }
 export type TeamId = 'turuncu' | 'mavi' | 'kirmizi' | 'siyah';
@@ -580,6 +581,12 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         return true;
       }
 
+      if (method === 'GET' && url.pathname === '/api/autonomous/queue') {
+        const q = url.searchParams.get('cwd') || undefined;
+        json(200, getQueueStatus(q));
+        return true;
+      }
+
       if (method === 'GET' && url.pathname === '/api/capabilities') {
         const q = url.searchParams.get('cwd') || '';
         json(200, readCapabilities(opts.home || os.homedir(), q && fs.existsSync(q) && allowedDir(q) ? path.resolve(q) : undefined));
@@ -588,9 +595,9 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
 
       // TUI / terminal oturumları: veritabanındaki tüm oturumlar (web'den başlatılanlar da dahil; arayüz kendi sohbetlerini ayıklar)
       if (method === 'GET' && url.pathname === '/api/sessions') {
-        const rows = db.prepare('SELECT task_id, session_id, agent, model, status, prompt, start_time, end_time FROM tasks WHERE session_id IS NOT NULL AND parent_task_id IS NULL ORDER BY start_time DESC LIMIT 800').all() as any[];
+        const rows = db.prepare('SELECT task_id, session_id, agent, model, status, prompt, start_time, end_time FROM tasks WHERE session_id IS NOT NULL AND parent_task_id IS NULL AND is_ephemeral = 0 ORDER BY start_time DESC LIMIT 800').all() as any[];
         // alt ajan, ebeveyninin oturumunda sayılır (başka ajanın kendi oturumu olsa bile; ör. Claude'un başlattığı Codex)
-        const subRows = db.prepare('SELECT p.session_id, c.status, c.start_time FROM tasks c JOIN tasks p ON p.task_id = c.parent_task_id WHERE c.parent_task_id IS NOT NULL AND p.session_id IS NOT NULL').all() as any[];
+        const subRows = db.prepare('SELECT p.session_id, c.status, c.start_time FROM tasks c JOIN tasks p ON p.task_id = c.parent_task_id WHERE c.parent_task_id IS NOT NULL AND p.session_id IS NOT NULL AND p.is_ephemeral = 0').all() as any[];
         json(200, groupSessions(rows, Date.now(), subRows).slice(0, 60));
         return true;
       }
@@ -677,7 +684,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         }
         return true;
       }
-      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/session/terminal', '/api/terminal/open', '/api/terminal/kill', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove'].includes(url.pathname)) {
+      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/session/terminal', '/api/terminal/open', '/api/terminal/kill', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove', '/api/autonomous/start', '/api/autonomous/stop', '/api/autonomous/add'].includes(url.pathname)) {
         // hata yanıtları `code` taşır: arayüz bunu seçili dile çevirir; `error` Türkçe yedek metindir
         const fail = (status: number, code: string, error: string, params: Record<string, unknown> = {}) => { json(status, { code, error, params }); return true; };
         const site = req.headers['sec-fetch-site'];
@@ -686,6 +693,22 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) return fail(415, 'bad_content_type', 'application/json gerekli');
         let b: any;
         try { b = await readJson(req); } catch (e: any) { return fail(e.status || 400, e.status === 413 ? 'too_large' : 'bad_json', e.message); }
+
+        if (url.pathname === '/api/autonomous/start') {
+          const res = startOrResumeLoop(b?.cwd);
+          json(res.success ? 200 : 500, res);
+          return true;
+        }
+        if (url.pathname === '/api/autonomous/stop') {
+          const res = stopLoop();
+          json(200, res);
+          return true;
+        }
+        if (url.pathname === '/api/autonomous/add') {
+          const res = addMilestone(b?.milestone || b, b?.cwd);
+          json(res.success ? 200 : 400, res);
+          return true;
+        }
 
         // Aynı oturumu terminalde aç: yeni TUI istemcisi (süreç attach değil, oturum attach).
         if (url.pathname === '/api/session/terminal') {
@@ -974,14 +997,22 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         // agy modeli çabaya göre seçilir (gemini-3.8-flash-low | -high); diğerlerinde model kimliği olduğu gibi
         const agyEffort = model.id === 'gemini-4-argon' ? (effort === 'low' || effort === 'high' ? effort : 'medium') : (effort === 'low' ? 'low' : 'high');
         const modelId = engine.id === 'agy' ? `${model.id}-${agyEffort}` : model.id;
+        const isEphemeral = b.ephemeral === true;
+        let promptToSend = b.prompt;
+        // Geçici oturum (ephemeral): auto_archive_daemon ve Obsidian'a kaydedilmemesi için
+        // ilk kullanıcı mesajının başına @@kayitsiz ön eki koy
+        if (isEphemeral && !promptToSend.trim().startsWith('@@kayitsiz')) {
+          promptToSend = `@@kayitsiz\n${promptToSend}`;
+        }
         const runner = await getRunner();
         const started = runner.startTask({
-          agent: engine.id, prompt: b.prompt, cwd: path.resolve(cwd), model: modelId,
+          agent: engine.id, prompt: promptToSend, cwd: path.resolve(cwd), model: modelId,
           effort: engine.id === 'claude' || engine.id === 'codex' ? effort : undefined,
           sandbox: write ? 'workspace-write' : 'read-only',
           sessionId: typeof b.sessionId === 'string' && b.sessionId ? b.sessionId : undefined,
           account: typeof b.account === 'string' && b.account.trim() ? b.account.trim() : undefined,
-          dangerouslySkipPermissions: false, timeoutSeconds: 900
+          dangerouslySkipPermissions: false, timeoutSeconds: 900,
+          ephemeral: isEphemeral
         });
         const taskId = started.taskId;
         active.add(taskId);

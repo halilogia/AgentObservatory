@@ -6,6 +6,7 @@ import { TranscriptRenderer } from './transcript.ts';
 import { openWebPanel } from '../commands/web_opener.ts';
 import { openOfficeTui } from '../commands/office_opener.ts';
 import { globalTasteStore, type TasteRule } from '../core/taste_store.ts';
+import { getQueueStatus, startOrResumeLoop, stopLoop, type QueueStatus, type MilestoneItem } from '../core/autonomous_queue.ts';
 import { uiText } from '../features/intelligent_ui/index.ts';
 import type { UIDocument } from '../features/intelligent_ui/index.ts';
 import path from 'node:path';
@@ -273,7 +274,7 @@ function printEvent(evt: TaskEvent, pendingTools: Map<string, ToolInfo>): void {
 }
 
 // Oturum seçici durumu: canlı akış / seçim listesi / görev incelemesi.
-type ViewMode = 'live' | 'picker' | 'inspect' | 'taste';
+type ViewMode = 'live' | 'picker' | 'inspect' | 'taste' | 'auto';
 let viewMode: ViewMode = 'live';
 let pickerTasks: TaskSummary[] = [];
 const PICKER_LIMIT = 15;
@@ -594,6 +595,125 @@ export function renderTasteView(): void {
   process.stdout.write(lines.join('\n') + '\n');
 }
 
+let autoStatus: QueueStatus | null = null;
+let autoSelectedIndex = 0;
+let autoScrollOffset = 0;
+
+export function showAutoView(): QueueStatus {
+  viewMode = 'auto';
+  autoStatus = getQueueStatus();
+  autoSelectedIndex = 0;
+  autoScrollOffset = 0;
+  renderAutoView();
+  return autoStatus;
+}
+
+export function handleAutoKey(key: string): 'live' | 'handled' | null {
+  if (viewMode !== 'auto') return null;
+
+  const items = autoStatus?.items || [];
+  if (key === '\u001b[A' || key === '\u001bOA' || key === 'k' || key === 'K') {
+    if (items.length > 0) {
+      autoSelectedIndex = (autoSelectedIndex - 1 + items.length) % items.length;
+      renderAutoView();
+    }
+    return 'handled';
+  }
+  if (key === '\u001b[B' || key === '\u001bOB' || key === 'j' || key === 'J') {
+    if (items.length > 0) {
+      autoSelectedIndex = (autoSelectedIndex + 1) % items.length;
+      renderAutoView();
+    }
+    return 'handled';
+  }
+  if (key === 'b' || key === 'B') {
+    startOrResumeLoop();
+    autoStatus = getQueueStatus();
+    renderAutoView();
+    return 'handled';
+  }
+  if (key === 'd' || key === 'D') {
+    stopLoop();
+    autoStatus = getQueueStatus();
+    renderAutoView();
+    return 'handled';
+  }
+  if (key === 'r' || key === 'R') {
+    autoStatus = getQueueStatus();
+    renderAutoView();
+    return 'handled';
+  }
+  if (key === '\u001b' || key === 'c' || key === 'C' || key === 'a' || key === 'A') {
+    return 'live';
+  }
+  return null;
+}
+
+export function renderAutoView(): void {
+  autoStatus = getQueueStatus();
+  const width = Math.max(40, (process.stdout.columns || 80) - 1);
+  const items = autoStatus.items;
+  const total = items.length;
+  const win = computeWindow(autoSelectedIndex, autoScrollOffset, total, 8);
+  autoScrollOffset = win.offset;
+
+  const lines: string[] = [];
+  const statusBadge = autoStatus.isRunning
+    ? paint('green', '● ÇALIŞIYOR (DÖNGÜ AKTİF)')
+    : (autoStatus.pendingCount === 0 && total > 0 ? paint('cyan', '✔ TAMAMLANDI') : paint('yellow', '⏸ BOŞTA'));
+
+  lines.push(truncate(` 🤖 AGENT OBSERVATORY · Otonom Görev Döngüsü · [${autoStatus.projectName}]`, width));
+  lines.push(paint('cyan', '═'.repeat(width)));
+  lines.push(` Durum: ${statusBadge} │ İlerleme: ${paint('bold', `${autoStatus.completedCount}/${total}`)} (%${total > 0 ? Math.round((autoStatus.completedCount/total)*100) : 0}) │ Proje: ${autoStatus.projectName}`);
+  lines.push(paint('gray', '─'.repeat(width)));
+  lines.push(win.hasAbove ? paint('gray', `   ▲ daha fazla (${win.offset} görev yukarıda)`) : '');
+
+  if (total === 0) {
+    lines.push(paint('gray', '   Kuyrukta tanımlı kilometre taşı bulunamadı.'));
+  }
+
+  for (let i = win.offset; i < win.end; i++) {
+    const item = items[i];
+    const selected = i === autoSelectedIndex;
+    const mark = item.completed ? paint('green', '[✔ TAMAM]') : (i === autoStatus.completedCount && autoStatus.isRunning ? paint('yellow', '[▶ ÇALIŞIYOR]') : paint('gray', '[⏳ BEKLİYOR]'));
+    const prefix = `${selected ? ' ▶ ' : '   '}${mark} ${paint('bold', item.id)}: `;
+    const row = prefix + truncate(item.title, Math.max(10, width - prefix.length - 2));
+
+    if (selected) {
+      lines.push(paint('bold', paint('yellow', row)));
+    } else {
+      lines.push(row);
+    }
+  }
+
+  lines.push(win.hasBelow
+    ? paint('gray', `   ▼ daha fazla (${total} görevden ${autoSelectedIndex + 1}'üncüsü)`)
+    : (total > 0 ? paint('gray', `   (${total} görevden ${autoSelectedIndex + 1}'üncüsü)`) : ''));
+
+  lines.push(paint('gray', '─'.repeat(width)));
+  if (total > 0 && items[autoSelectedIndex]) {
+    const sel = items[autoSelectedIndex];
+    lines.push(` Seçili: ${paint('cyan', sel.id)} · ${paint('bold', sel.title)}`);
+    if (sel.test_script) lines.push(` Test Script: ${paint('gray', sel.test_script)}`);
+    if (sel.commit_msg) lines.push(` Commit: ${paint('green', sel.commit_msg)}`);
+    if (sel.completed_at) lines.push(` Tamamlanma: ${paint('gray', sel.completed_at)}`);
+  }
+
+  if (autoStatus.recentLogs.length > 0) {
+    lines.push(paint('gray', '─'.repeat(width)));
+    lines.push(paint('bold', ' Son Döngü Logları:'));
+    for (const logLine of autoStatus.recentLogs.slice(-3)) {
+      lines.push(paint('gray', `   ${truncate(cleanText(logLine), width - 6)}`));
+    }
+  }
+
+  lines.push(paint('gray', '─'.repeat(width)));
+  lines.push(paint('yellow', '[↑ / ↓] Gezin · [B] Başlat/Devam Et · [D] Durdur · [R] Yenile · [Esc / C / A] Canlı'));
+
+  clearScreen();
+  process.stdout.write(lines.join('\n') + '\n');
+}
+
 export function inspectTask(taskId: string): void {
   viewMode = 'inspect';
   clearScreen();
@@ -715,6 +835,15 @@ export class TerminalUI {
           try { console.clear(); } catch (err) { if (process.env.DEBUG_TUI) console.error(err); }
           this.renderHeader();
         }
+      } else if (viewMode === 'auto') {
+        const res = handleAutoKey(key);
+        if (res === 'live') {
+          viewMode = 'live';
+          try { console.clear(); } catch (err) { if (process.env.DEBUG_TUI) console.error(err); }
+          this.renderHeader();
+        }
+      } else if (key === 'a' || key === 'A') {
+        showAutoView();
       } else if (key === 't' || key === 'T') {
         showTasteView();
       } else if (key === 's' || key === 'S') {
@@ -774,7 +903,7 @@ export class TerminalUI {
   renderHeader(): void {
     console.log(paint('cyan', '═'.repeat(80)));
     console.log(` ${paint('bold', '🔭 AGENT OBSERVATORY')} · ${paint('green', 'Canlı Olay Akışı')} · ${paint('gray', hms())}`);
-    console.log(` ${paint('gray', 'Kısayollar: [S] Oturum Seç · [T] Kod Zevki (Taste) · [H] Geçmiş · [C] Canlı Akış · [W] Web · [Q] Çıkış')}`);
+    console.log(` ${paint('gray', 'Kısayollar: [S] Oturum · [A] Otonom Görevler · [T] Kod Zevki · [H] Geçmiş · [C] Canlı · [W] Web · [Q] Çıkış')}`);
     console.log(paint('cyan', '═'.repeat(80)));
   }
 

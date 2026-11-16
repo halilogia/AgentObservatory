@@ -29,6 +29,7 @@
     archive: svg('<rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V6"/><path d="M6.5 9h3"/>'),
     unarchive: svg('<rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V6"/><path d="M8 11.5V7.5M6.2 9.2L8 7.5l1.8 1.7"/>'),
     library: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><circle cx="6" cy="6" r="1.1"/><path d="M3.2 12l3.3-3.2 2.2 2.1 2-1.9 2.1 3"/>'),
+    glasses: svg('<path d="M2 6h12M4.5 6L3.5 3.5h9L11.5 6"/><circle cx="5" cy="10.5" r="2.5"/><circle cx="11" cy="10.5" r="2.5"/><path d="M7.5 10.5h1"/>'),
     stop: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>'
   };
   const st = { cfg: null, engine: 'claude', model: 'sonnet', effort: 'medium', mode: 'write', cwd: '', running: null, project: null, team: '' }; // team: 'auto' = otomatik yönlendirme, '' = elle seçim
@@ -349,7 +350,7 @@
     if (chat) return;
     chat = { id: ObsStore.newId(), title: smartTitle(firstText), created: Date.now(), updated: Date.now(), session: null, project: st.project || null, messages: [] };
   }
-  function persist() { if (chat && chat.messages.length) { ObsStore.save(chat); renderHistory(); } }
+  function persist() { if (chat && chat.messages.length) { if (chat.ephemeral) return; ObsStore.save(chat); renderHistory(); } }
   function when(ts) {
     const m = Math.round((Date.now() - ts) / 60000);
     if (m < 1) return t('time.now'); if (m < 60) return t('time.min', { n: m }); if (m < 1440) return t('time.hour', { n: Math.round(m / 60) });
@@ -759,13 +760,23 @@
       id: 'pixel-artist',
       name: 'Pixel Artist',
       icon: '🎨',
-      badge: 'pxl.js · 16x16',
+      badge: 'pxl + pixelfx',
       color: '#a855f7',
       engine: 'agy',
       model: 'gemini-4-argon',
-      roleTr: '16x16 Piksel Sanat, Sprite & Animasyon Uzmanı',
-      roleEn: '16x16 Pixel Art, Sprite & Animation Specialist',
-      instructions: 'Sen Pixel Artist uzman ajanısın. pxl.js DSL (`C:\\Users\\Halil Emre\\.gemini\\config\\skills\\pxl-pixel-art\\bin\\pxl.js`) kullanarak 16x16 ve 32x32 piksel sanat sprite, animasyonlu GIF ve sprite sheet üretirsin.'
+      roleTr: '16x16 Piksel Sanat & Oyun VFX Uzmanı',
+      roleEn: '16x16 Pixel Art & Game VFX Specialist',
+      instructions:
+        'Sen Pixel Artist uzman ajanısın. İki aracın var, işine göre seç.\n\n' +
+        '1) STATİK SANAT — pxl.js DSL (`C:\\Users\\Halil Emre\\.gemini\\config\\skills\\pxl-pixel-art\\bin\\pxl.js`): 16x16/32x32 sprite, tile, tileset, sahne, sprite sheet, elle kare animasyonu.\n' +
+        '2) HAREKETLİ VFX — pixelfx (repo: `C:\\Users\\Halil Emre\\Desktop\\GitHub\\Public\\pixelfx-custom`; çekirdek komşu `../pixelfx`, 244 hazır efekt, MIT): patlama, büyü, isabet, çevre efekti. Partikül simülasyonu, additive ışık katmanı, seeded determinizm, motora hazır Aseprite çıktısı.\n\n' +
+        'VFX iş akışı (komutlar `pixelfx-custom` içinden):\n' +
+        'node tools/render.mjs <kategori>/<ad> --max 8 --zoom 6   (gözle bak)\n' +
+        'node tools/check.mjs <kategori>/<ad>                     (0 fail + 0 uyarı olmadan bitmiş sayılmaz)\n' +
+        'node tools/sheets.mjs <kategori>/<ad>                    (sheets/<kategori>/<ad>.png + .json)\n' +
+        'node demo/record.mjs --slug <ad>                         (kayıt: %USERPROFILE%\\Captures\\<tarih>\\<ad>\\take-01.mp4)\n\n' +
+        'Kurallar: en az 3 render turu (kaba şekil -> doku -> ışık dengesi); Math.random() yasak, seeded Rng kullan; one-shot t=duration anında boş, loop dikişsiz; (0,0) ayak/çarpma noktası; palet options içinden gelir, kod değişmeden varyant üret; kayıt ve ekran görüntüsü masaüstüne veya repo köküne yazılmaz, yalnızca `Captures\\<tarih>\\<slug>\\` altına.\n\n' +
+        'Yeni efekt: `src/fx/<kategori>/<ad>.js` yaz, referans olarak `src/fx/nature/thorn-snare.js` dosyasını oku. Hazır 244 efektten teknik ödünç alabilirsin (MIT) ama kopyaladığın dosyanın lisans başlığını koru. Ayrıntılı kontrol listesi: `.agent/skills/pixelfx-vfx/SKILL.md`.'
     },
     {
       id: 'sentinel',
@@ -997,6 +1008,10 @@
             el('h1', 'empty-project-name', dmSp.icon + ' ' + dmSp.name),
             el('p', 'empty-project-path', I18N.language === 'tr' ? dmSp.roleTr : dmSp.roleEn)
           );
+        } else if (chat && chat.ephemeral) {
+          emptyBox.innerHTML = '<div class="empty-project-pill temp-pill"><span>' + (I18N.language === 'tr' ? 'Geçici Sohbet' : 'Temporary Chat') + '</span></div>' +
+            '<h1 class="empty-project-name">' + (I18N.language === 'tr' ? 'Geçici Sohbet Modu' : 'Temporary Chat Mode') + '</h1>' +
+            '<p class="empty-project-path">' + (I18N.language === 'tr' ? 'Bu sohbet geçmişe ve Obsidian\'a kaydedilmez. Ayrıldığınızda silinir.' : 'This session is not saved to history or Obsidian. It disappears when you leave.') + '</p>';
         } else if (p) {
           emptyBox.innerHTML = '<div class="empty-project-pill"><span>' + (I18N.language === 'tr' ? 'Çalışma Alanı' : 'Workspace') + '</span></div>' +
             '<h1 class="empty-project-name">' + p.name + '</h1>' +
@@ -1053,7 +1068,7 @@
     { id: 'commandcode', dot: ObsSkins.BADGES.commandcode.symbol, color: '#a371f7', name: ObsSkins.BADGES.commandcode.name, role: t('team.siyah'), aliases: ['commandcode'] },
   { id: 'cline', dot: ObsSkins.BADGES.cline.symbol, color: '#0ea5e9', name: ObsSkins.BADGES.cline.name, role: t('team.siyah'), aliases: ['cline'] }
   ];
-  const HUD_PANELS = { stream: '#hudStream', detail: '#hudDetail', files: '#hudFiles', tasks: '#hudTasks' };
+  const HUD_PANELS = { stream: '#hudStream', detail: '#hudDetail', files: '#hudFiles', tasks: '#hudTasks', auto: '#hudAuto' };
   const HUD_STATUS_RANK = { running: 0, pending: 1 };
   let officeActive = false;
   let officeFullscreen = false;
@@ -1640,6 +1655,7 @@
     const stream = $('#tabStreamCount'); if (stream) stream.textContent = hudEvents.length ? String(Math.min(hudEvents.length, 999)) : '';
     const files = $('#tabFilesCount'); if (files) files.textContent = data.moves.length ? String(data.moves.length) : '';
     const tasks = $('#tabTasksCount'); if (tasks) tasks.textContent = data.tasks.length ? (running ? running + '/' + data.tasks.length : String(data.tasks.length)) : '';
+    const autoBadge = $('#tabAutoCount'); if (autoBadge && autoData) autoBadge.textContent = `${autoData.completedCount}/${autoData.total}`;
   }
   function renderAgentPills() {
     const box = $('#agentPills'); if (!box) return;
@@ -1828,6 +1844,39 @@
       sessionButton.onclick = () => loadTermSession({ id: def.actor.sessionId, agent: def.actor.providerId, title: task.prompt, start: task.start, model: task.model });
       panel.appendChild(sessionButton);
 
+      // Aynı oturumu terminalde aç: süreç attach değil, motorun kendi oturum devam bayrağı.
+      const termButton = el('button', 'hud-cwd', t('office.openTerminal'));
+      termButton.type = 'button';
+      termButton.title = t('office.openTerminalHint');
+      const termLabel = termButton.textContent;
+      termButton.onclick = () => {
+        termButton.disabled = true;
+        api('/api/session/terminal', { sessionId: def.actor.sessionId, agent: def.actor.providerId || '', cwd: def.actor.cwd || '' })
+          .then((r) => { termButton.textContent = r.attached ? t('office.openTerminalDone') : t('office.openTerminalShell'); })
+          .catch((err) => { termButton.textContent = apiMsg(err); })
+          .finally(() => { termButton.disabled = false; setTimeout(() => { termButton.textContent = termLabel; }, 4000); });
+      };
+      panel.appendChild(termButton);
+
+      // Tarayıcı içi terminal: xterm.js + sunucudaki PTY; aynı oturuma gerçek TTY istemcisi bağlanır.
+      const ptyButton = el('button', 'hud-cwd', t('office.openBrowserTerminal'));
+      ptyButton.type = 'button';
+      ptyButton.title = t('office.openBrowserTerminalHint');
+      ptyButton.onclick = () => {
+        if (!window.ObsTerminal) return;
+        ptyButton.disabled = true;
+        window.ObsTerminal.open({
+          agent: def.actor.providerId || '',
+          sessionId: def.actor.sessionId,
+          cwd: def.actor.cwd || '',
+          title: def.actor.providerId || 'terminal'
+        }).catch((err) => {
+          ptyButton.textContent = apiMsg(err);
+          setTimeout(() => { ptyButton.textContent = t('office.openBrowserTerminal'); }, 4000);
+        }).finally(() => { ptyButton.disabled = false; });
+      };
+      panel.appendChild(ptyButton);
+
       const tokenButton = el('button', 'hud-cwd', 'Token Röntgeni');
       tokenButton.type = 'button';
       tokenButton.title = 'Agent Token Observatory: baglam ve budama panelini acar';
@@ -1921,6 +1970,111 @@
     }
     panel.scrollTop = keep;
   }
+  let autoData = null;
+  async function fetchAutoQueue() {
+    try {
+      const res = await fetch('/api/autonomous/queue');
+      if (res.ok) {
+        autoData = await res.json();
+        const countEl = $('#tabAutoCount');
+        if (countEl && autoData) {
+          countEl.textContent = `${autoData.completedCount}/${autoData.total}`;
+        }
+      }
+    } catch (e) {
+      console.warn('fetchAutoQueue error', e);
+    }
+  }
+  async function startAutoLoop() {
+    try {
+      await fetch('/api/autonomous/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Observatory-Token': sessionToken || '' },
+        body: JSON.stringify({})
+      });
+      await fetchAutoQueue();
+      renderHudAuto();
+    } catch (e) {
+      alert('Başlatılamadı: ' + e.message);
+    }
+  }
+  async function stopAutoLoop() {
+    try {
+      await fetch('/api/autonomous/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Observatory-Token': sessionToken || '' },
+        body: JSON.stringify({})
+      });
+      await fetchAutoQueue();
+      renderHudAuto();
+    } catch (e) {
+      alert('Durdurulamadı: ' + e.message);
+    }
+  }
+  async function renderHudAuto() {
+    const panel = $('#hudAuto'); if (!panel) return;
+    if (!autoData) await fetchAutoQueue();
+    panel.replaceChildren();
+
+    const head = el('div', 'hud-section-head');
+    const left = el('div', 'hud-section-title', '🤖 Otonom Görev Döngüsü (Pipeline)');
+    const right = el('div', 'hud-auto-controls');
+
+    const refreshBtn = el('button', 'hud-btn', '🔄 Yenile');
+    refreshBtn.type = 'button';
+    refreshBtn.onclick = async () => { await fetchAutoQueue(); renderHudAuto(); };
+
+    const isRun = autoData && autoData.isRunning;
+    const actionBtn = el('button', 'hud-btn ' + (isRun ? 'btn-danger' : 'btn-primary'), isRun ? '⏹ Döngüyü Durdur' : '▶ Döngüyü Başlat');
+    actionBtn.type = 'button';
+    actionBtn.onclick = async () => { if (isRun) await stopAutoLoop(); else await startAutoLoop(); };
+
+    right.append(refreshBtn, actionBtn);
+    head.append(left, right);
+    panel.appendChild(head);
+
+    if (!autoData || !autoData.items || !autoData.items.length) {
+      panel.appendChild(hudEmpty('🤖', 'Kuyrukta görev yok', 'data/autonomous_queue.json içinde tanımlı kilometre taşı bulunamadı.'));
+      return;
+    }
+
+    const banner = el('div', 'hud-auto-banner');
+    const statusChip = el('span', 'hud-chip ' + (isRun ? 'running' : 'ok'), isRun ? '● ÇALIŞIYOR (DÖNGÜ AKTİF)' : '✔ TAMAMLANDI / BOŞTA');
+    const pct = autoData.total > 0 ? Math.round((autoData.completedCount / autoData.total) * 100) : 0;
+    const progressText = el('span', 'hud-auto-progress-text', `İlerleme: ${autoData.completedCount}/${autoData.total} (%${pct}) · Proje: ${autoData.projectName}`);
+    banner.append(statusChip, progressText);
+    panel.appendChild(banner);
+
+    const list = el('div', 'hud-auto-list');
+    autoData.items.forEach((item, idx) => {
+      const card = el('div', 'hud-auto-card' + (item.completed ? ' completed' : (isRun && idx === autoData.completedCount ? ' active' : ' pending')));
+      const cardHead = el('div', 'hud-auto-card-head');
+      const badge = el('span', 'hud-auto-badge', item.completed ? '✔ TAMAM' : (isRun && idx === autoData.completedCount ? '▶ ÇALIŞIYOR' : '⏳ BEKLİYOR'));
+      const idSpan = el('span', 'hud-auto-id', item.id);
+      const titleSpan = el('span', 'hud-auto-title', item.title);
+      cardHead.append(badge, idSpan, titleSpan);
+      card.appendChild(cardHead);
+
+      const meta = el('div', 'hud-auto-meta');
+      if (item.test_script) meta.append(el('span', 'hud-auto-tag', `🧪 Test: ${item.test_script}`));
+      if (item.commit_msg) meta.append(el('span', 'hud-auto-tag tag-commit', `📌 Commit: ${item.commit_msg}`));
+      if (item.completed_at) meta.append(el('span', 'hud-auto-tag tag-time', `⏱ ${item.completed_at}`));
+      card.appendChild(meta);
+      list.appendChild(card);
+    });
+    panel.appendChild(list);
+
+    if (autoData.recentLogs && autoData.recentLogs.length) {
+      const logBox = el('div', 'hud-block');
+      const logHead = el('div', 'hud-block-head');
+      logHead.append(el('span', 'hud-block-title', '📜 Canlı Döngü Logları'));
+      logBox.appendChild(logHead);
+
+      const pre = el('pre', 'hud-pre hud-auto-logs', autoData.recentLogs.join('\n'));
+      logBox.appendChild(pre);
+      panel.appendChild(logBox);
+    }
+  }
   function renderDrawer() {
     const box = $('#agentCards'); if (!box) return;
     ensureHudAgent();
@@ -1931,6 +2085,7 @@
     else if (currentHudTab === 'detail') renderHudDetail();
     else if (currentHudTab === 'files') renderHudFiles();
     else if (currentHudTab === 'tasks') renderHudTasks();
+    else if (currentHudTab === 'auto') renderHudAuto();
   }
 
   function scheduleDrawer() { // SSE olaylarında en çok ~4 yenileme/sn
@@ -1972,18 +2127,42 @@
   function toggleOfficeView() {
     setOfficeView(!officeActive);
   }
-  function newChat() {
+  function updateTempUI(isTemp) {
+    const banner = $('#ephemeralBanner'); if (banner) banner.hidden = !isTemp;
+    const ind = $('#tempIndicator'); if (ind) ind.hidden = !isTemp;
+    const btn = $('#tempBtn'); if (btn) btn.classList.toggle('active', !!isTemp);
+    const sideBtn = $('#tempChat'); if (sideBtn) sideBtn.classList.toggle('active', !!isTemp);
+  }
+  function newChat(opts = {}) {
     if (st.running) return;
     setOfficeView(false);
     libraryActive = false;
     archiveActive = false;
-    chat = null; clearThread(); showThread(false); renderHistory(); $('#prompt').focus(); stick = true; onScroll();
+    const isTemp = !!(opts && opts.ephemeral);
+    chat = isTemp ? {
+      id: ObsStore.newId(),
+      ephemeral: true,
+      title: t('temp.title') || 'Geçici sohbet',
+      created: Date.now(),
+      updated: Date.now(),
+      session: null,
+      project: st.project || null,
+      messages: []
+    } : null;
+    clearThread();
+    showThread(false);
+    updateTempUI(isTemp);
+    renderHistory();
+    $('#prompt').focus();
+    stick = true;
+    onScroll();
   }
   function loadChat(id) {
     if (st.running) { $('#foot').textContent = t('foot.busy'); return; }
     setOfficeView(false);
     libraryActive = false;
     archiveActive = false;
+    updateTempUI(false);
     const c = ObsStore.get(id); if (!c) return;
     chat = c; renderThread();
     st.project = c.project && ObsProjects.get(c.project) ? c.project : null; renderCrumb();
@@ -2694,7 +2873,7 @@
       if (runMode === 'write' && !st.cfg.remote) { // dosya geri alma için: görev başlamadan önce klasörün anlık görüntüsü (git deposu değilse yok)
         try { rec.snap = (await api('/api/snapshot', { cwd: runCwd })).snap || null; rec.snapCwd = runCwd; } catch { rec.snap = null; }
       }
-      const r = await api('/api/run', { engine: e.id, model: m.id, effort: runEffort || undefined, prompt: sendText, mode: runMode, cwd: runCwd, sessionId: resume });
+      const r = await api('/api/run', { engine: e.id, model: m.id, effort: runEffort || undefined, prompt: sendText, mode: runMode, cwd: runCwd, sessionId: resume, ephemeral: !!(chat && chat.ephemeral) });
       rec.taskId = r.taskId; views.set(r.taskId, view); uiTargets.set(r.taskId, view); hydrateUI(view); st.running = r.taskId;
       if (r.lease && r.lease.mode === 'worktree') {
         rec.notice = { text: t('lease.isolated', { branch: r.lease.branch || 'observatory' }) };
@@ -3011,6 +3190,7 @@
   const COMMANDS = [
     { id: 'model', run: () => openModelMenu() },
     { id: 'new', run: () => newChat() },
+    { id: 'temp', run: () => newChat({ ephemeral: !(chat && chat.ephemeral) }) },
     { id: 'folder', run: () => openProjectMenu() },
     { id: 'write', run: () => toggleMode() },
     { id: 'history', run: () => toggleNav() },
@@ -3103,11 +3283,19 @@
     refreshSkinBtn();
     $('#officeIco').innerHTML = ICON.office;
     $('#phoneIco').innerHTML = ICON.phone; $('#phoneBtn').onclick = openPhone; $('#phoneBtn').hidden = !!st.cfg.remote;
-    $('#newIco').innerHTML = ICON.plus; $('#sideIco').innerHTML = ICON.panel;
+    $('#newIco').innerHTML = ICON.plus;
+    const tempIco = $('#tempIco'); if (tempIco) tempIco.innerHTML = ICON.glasses;
+    const tempTopIco = $('#tempTopIco'); if (tempTopIco) tempTopIco.innerHTML = ICON.glasses;
+    const tempBtnIco = $('#tempBtnIco'); if (tempBtnIco) tempBtnIco.innerHTML = ICON.glasses;
+    const ephemIco = $('#ephemeralBannerIco'); if (ephemIco) ephemIco.innerHTML = ICON.glasses;
+    $('#sideIco').innerHTML = ICON.panel;
     initHud();
     applyLanguage();
     I18N.on('languageChanged', applyLanguage);
-    $('#crumb').onclick = leaveProject; $('#send').onclick = send; $('#newChat').onclick = newChat;
+    $('#crumb').onclick = leaveProject; $('#send').onclick = send;
+    $('#newChat').onclick = () => newChat({ ephemeral: false });
+    const tempChat = $('#tempChat'); if (tempChat) tempChat.onclick = () => newChat({ ephemeral: true });
+    const tempBtn = $('#tempBtn'); if (tempBtn) tempBtn.onclick = () => newChat({ ephemeral: !(chat && chat.ephemeral) });
     const officeBtn = $('#officeBtn');
     if (officeBtn) {
       officeBtn.onclick = (ev) => {
