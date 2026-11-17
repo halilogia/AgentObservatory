@@ -37,6 +37,7 @@
       <button class="iconbtn" id="tempBtn" type="button" data-i18n-attr="title:nav.tempChat;aria-label:nav.tempChat"><span class="ico" id="tempBtnIco"></span></button>
       <a class="ghost" href="/visual.html" target="_blank" rel="noopener" data-i18n="ui.answers">Görsel yanıtlar ↗</a>
       <button class="ghost" id="tokenBtn" type="button" title="Token Röntgeni - Agent Token Observatory">Token ↗</button>
+      <button class="ghost" id="quotaTopBtn" type="button" title="Tri-Agent Canlı Kota İzleyici">📊 Kotalar</button>
       <button class="iconbtn" id="cupBtn" type="button" aria-pressed="true"><span class="ico" id="cupIco"></span></button>
       <button class="iconbtn" id="skinBtn" type="button" aria-pressed="false"><span class="ico" id="skinIco"></span></button>
       <button class="iconbtn" id="officeBtn" type="button" title="Ajan Operasyon Panosu" data-i18n-attr="title:nav.office"><span class="ico" id="officeIco"></span></button>
@@ -71,6 +72,8 @@
           <button class="hud-tab" id="tabFiles" data-hud-tab="files" type="button" role="tab" aria-selected="false">📁 Dosyalar (Mindwalk) <span class="hud-tab-count" id="tabFilesCount"></span></button>
           <button class="hud-tab" id="tabTasks" data-hud-tab="tasks" type="button" role="tab" aria-selected="false">📋 Görevler &amp; Kararlar <span class="hud-tab-count" id="tabTasksCount"></span></button>
           <button class="hud-tab" id="tabAuto" data-hud-tab="auto" type="button" role="tab" aria-selected="false">🤖 Otonom Görev Döngüsü <span class="hud-tab-count" id="tabAutoCount"></span></button>
+          <button class="hud-tab" id="tabSchedule" data-hud-tab="schedule" type="button" role="tab" aria-selected="false">📅 Planlanmış Görevler <span class="hud-tab-count" id="tabScheduleCount"></span></button>
+          <button class="hud-tab" id="tabQuota" data-hud-tab="quota" type="button" role="tab" aria-selected="false">📊 Tri-Agent Kotalar</button>
         </div>
         <div class="hud-panels hud-content" id="hudContent">
           <section id="hudStream" class="hud-panel hud-pane active" role="tabpanel" aria-label="Olay ve kanca akışı"></section>
@@ -78,6 +81,8 @@
           <section id="hudFiles" class="hud-panel hud-pane" role="tabpanel" aria-label="Dosya hareketleri" hidden></section>
           <section id="hudTasks" class="hud-panel hud-pane" role="tabpanel" aria-label="Görevler ve kararlar" hidden></section>
           <section id="hudAuto" class="hud-panel hud-pane" role="tabpanel" aria-label="Otonom Görev Döngüsü" hidden></section>
+          <section id="hudSchedule" class="hud-panel hud-pane" role="tabpanel" aria-label="Planlanmış Görevler" hidden></section>
+          <section id="hudQuota" class="hud-panel hud-pane" role="tabpanel" aria-label="Tri-Agent Kotalar" hidden></section>
         </div>
       </div>
     </aside>
@@ -150,6 +155,8 @@
 <script src="/xterm.js?v=1"></script>
 <script src="/addon-fit.js?v=1"></script>
 <script src="/terminal.js?v=1"></script>
+<script src="/hud_schedule.js?v=1.0.0"></script>
+<script src="/hud_quota.js?v=1.0.0"></script>
 <script src="/app.js?v=1.0.7"></script>
 </body>
 </html>

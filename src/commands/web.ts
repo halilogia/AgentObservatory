@@ -29,20 +29,18 @@ import { SqliteStore } from '../core/sqlite_store.ts';
 import { globalRepoLeaseManager } from '../runtime/repo_lease.ts';
 import { globalWorktreeManager } from '../runtime/worktree_manager.ts';
 import { getQueueStatus, startOrResumeLoop, stopLoop, addMilestone } from '../core/autonomous_queue.ts';
-import {
-  getScheduledTasks,
-  createScheduledTask,
-  deleteScheduledTask,
-  executeScheduledTask,
-  startSchedulerDaemon
-} from '../core/scheduled_tasks.ts';
+import { startSchedulerDaemon } from '../core/scheduled_tasks.ts';
 import { getAvailableModelsForAgent } from '../core/model_discovery.ts';
 import {
-  getTriQuotaTelemetry,
-  getGoogleAccounts,
-  addGoogleAccount,
-  deleteGoogleAccount
-} from '../core/quota_telemetry.ts';
+  SCHEDULED_POST_PATHS,
+  handleScheduledGet,
+  handleScheduledPost
+} from './web_routes_scheduled.ts';
+import {
+  QUOTA_POST_PATHS,
+  handleQuotaGet,
+  handleQuotaPost
+} from './web_routes_quota.ts';
 
 export interface ModelDef { id: string; label: string; sub: string }
 export type TeamId = 'turuncu' | 'mavi' | 'kirmizi' | 'siyah';
@@ -602,29 +600,16 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         return true;
       }
 
-      if (method === 'GET' && url.pathname === '/api/scheduled/tasks') {
-        const tasks = getScheduledTasks();
-        json(200, { tasks, total: tasks.length });
-        return true;
-      }
+      if (method === 'GET' && handleScheduledGet(url, json)) return true;
 
-      if (method === 'GET' && url.pathname === '/api/models') {
+      if (method === 'GET' && (url.pathname === '/api/models' || url.pathname === '/api/models/discovered')) {
         const ag = url.searchParams.get('agent') || 'claude';
         const models = await getAvailableModelsForAgent(ag);
         json(200, { success: true, agent: ag, models });
         return true;
       }
 
-      if (method === 'GET' && url.pathname === '/api/quota') {
-        const data = await getTriQuotaTelemetry();
-        json(200, { success: true, data });
-        return true;
-      }
-
-      if (method === 'GET' && url.pathname === '/api/accounts/google') {
-        json(200, { success: true, accounts: getGoogleAccounts() });
-        return true;
-      }
+      if (method === 'GET' && await handleQuotaGet(url, json)) return true;
 
       if (method === 'GET' && url.pathname === '/api/capabilities') {
         const q = url.searchParams.get('cwd') || '';
@@ -723,7 +708,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         }
         return true;
       }
-      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/session/terminal', '/api/terminal/open', '/api/terminal/kill', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove', '/api/autonomous/start', '/api/autonomous/stop', '/api/autonomous/add', '/api/scheduled/create', '/api/scheduled/delete', '/api/scheduled/trigger', '/api/accounts/google/add', '/api/accounts/google/delete'].includes(url.pathname)) {
+      if (method === 'POST' && ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/lease/accept', '/api/session/terminal', '/api/terminal/open', '/api/terminal/kill', '/api/run', '/api/cancel', '/api/approve', '/api/accounts', '/api/folders', '/api/folders/browse', '/api/folders/remove', '/api/snapshot', '/api/restore', '/api/remote', '/api/pair/new', '/api/devices/write', '/api/devices/remove', '/api/autonomous/start', '/api/autonomous/stop', '/api/autonomous/add', ...SCHEDULED_POST_PATHS, ...QUOTA_POST_PATHS].includes(url.pathname)) {
         // hata yanıtları `code` taşır: arayüz bunu seçili dile çevirir; `error` Türkçe yedek metindir
         const fail = (status: number, code: string, error: string, params: Record<string, unknown> = {}) => { json(status, { code, error, params }); return true; };
         const site = req.headers['sec-fetch-site'];
@@ -733,18 +718,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
         let b: any;
         try { b = await readJson(req); } catch (e: any) { return fail(e.status || 400, e.status === 413 ? 'too_large' : 'bad_json', e.message); }
 
-        if (url.pathname === '/api/accounts/google/add') {
-          if (!b || !b.email) return fail(400, 'missing_email', 'Email gerekli');
-          const accounts = addGoogleAccount(b);
-          json(200, { success: true, accounts });
-          return true;
-        }
-        if (url.pathname === '/api/accounts/google/delete') {
-          if (!b || !b.email) return fail(400, 'missing_email', 'Email gerekli');
-          const accounts = deleteGoogleAccount(b.email);
-          json(200, { success: true, accounts });
-          return true;
-        }
+        if (handleQuotaPost(url, b, json, fail)) return true;
 
         if (url.pathname === '/api/autonomous/start') {
           const res = startOrResumeLoop(b?.cwd);
@@ -762,24 +736,7 @@ export function startWeb(opts: WebOptions = {}): { server: http.Server; token: s
           return true;
         }
 
-        if (url.pathname === '/api/scheduled/create') {
-          const task = createScheduledTask(b);
-          json(200, { success: true, task });
-          return true;
-        }
-        if (url.pathname === '/api/scheduled/delete') {
-          const ok = deleteScheduledTask(b?.id);
-          json(ok ? 200 : 404, { success: ok });
-          return true;
-        }
-        if (url.pathname === '/api/scheduled/trigger') {
-          const tasks = getScheduledTasks();
-          const t = tasks.find(x => x.id === b?.id);
-          if (!t) return fail(404, 'not_found', 'Görev bulunamadı');
-          executeScheduledTask(t);
-          json(200, { success: true, message: 'Görev tetiklendi' });
-          return true;
-        }
+        if (handleScheduledPost(url, b, json, fail)) return true;
 
         // Aynı oturumu terminalde aç: yeni TUI istemcisi (süreç attach değil, oturum attach).
         if (url.pathname === '/api/session/terminal') {
