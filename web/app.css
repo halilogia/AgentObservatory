@@ -1776,3 +1776,251 @@ select.addin { appearance: auto; }
 .hud-auto-tag.tag-time { color: var(--faint); }
 
 .hud-auto-logs { font-size: 11.5px; max-height: 180px; overflow-y: auto; background: var(--sunken); padding: 8px; border-radius: 6px; }
+
+/* Planlanmış Görevler (Scheduled Tasks / Cockpit) */
+.hud-form-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.hud-form-group { display: flex; flex-direction: column; gap: 4px; }
+.hud-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.hud-input, .hud-select, .hud-textarea {
+  width: 100%;
+  padding: 6px 10px;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.hud-input:focus, .hud-select:focus, .hud-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.hud-textarea { min-height: 54px; resize: vertical; line-height: 1.4; }
+.hud-form-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+.hud-schedule-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.hud-schedule-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease;
+}
+.hud-schedule-card:hover { border-color: var(--border-strong); }
+.hud-schedule-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud-schedule-card-title { font-size: 13.5px; font-weight: 600; color: var(--text); flex: 1; }
+.hud-schedule-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.hud-schedule-badge.agent-claude { background: rgba(217, 119, 6, 0.15); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.3); }
+.hud-schedule-badge.agent-codex { background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); }
+.hud-schedule-badge.agent-opencode { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
+.hud-schedule-badge.agent-agy { background: rgba(168, 85, 247, 0.15); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.3); }
+.hud-badge-loop { background: rgba(74, 222, 128, 0.18); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.4); font-weight: 700; margin-left: 4px; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+
+.hud-schedule-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; }
+.hud-schedule-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.hud-schedule-preview {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--sunken);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 80px;
+  overflow-y: auto;
+}
+.hud-schedule-card-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.btn-sm { font-size: 11px !important; padding: 4px 8px !important; border-radius: 5px !important; }
+
+/* Quota HUD View */
+.hud-quota-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+}
+.hud-quota-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+.hud-quota-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+}
+.hud-quota-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.hud-quota-bar-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-quota-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--fg);
+}
+.hud-quota-bar-track {
+  width: 100%;
+  height: 8px;
+  background: var(--sunken);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.hud-quota-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.hud-quota-reset {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Google Calendar Schedule View */
+.hud-cal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hud-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hud-cal-grid {
+  display: grid;
+  grid-template-columns: 50px repeat(7, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  position: relative;
+}
+.hud-cal-day-head {
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--sunken);
+}
+.hud-cal-day-head.today {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--sunken));
+}
+.hud-cal-time-col {
+  border-right: 1px solid var(--border);
+}
+.hud-cal-time-slot {
+  height: 44px;
+  font-size: 10px;
+  color: var(--muted);
+  padding: 2px 4px;
+  text-align: right;
+  border-bottom: 1px dashed var(--border);
+}
+.hud-cal-day-col {
+  position: relative;
+  border-right: 1px solid var(--border);
+}
+.hud-cal-cell {
+  height: 44px;
+  border-bottom: 1px dashed var(--border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.hud-cal-cell:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.hud-cal-event {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+  border: 1px solid rgba(255,255,255,0.2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-cal-event.agent-claude {
+  background: linear-gradient(135deg, #a855f7, #9333ea);
+  color: #ffffff;
+}
+.hud-cal-event.agent-codex {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+}
+.hud-cal-event.agent-agy {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #ffffff;
+}
+.hud-cal-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #ef4444;
+  z-index: 3;
+  pointer-events: none;
+}
+.hud-cal-banner {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+

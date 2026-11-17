@@ -1068,7 +1068,7 @@
     { id: 'commandcode', dot: ObsSkins.BADGES.commandcode.symbol, color: '#a371f7', name: ObsSkins.BADGES.commandcode.name, role: t('team.siyah'), aliases: ['commandcode'] },
   { id: 'cline', dot: ObsSkins.BADGES.cline.symbol, color: '#0ea5e9', name: ObsSkins.BADGES.cline.name, role: t('team.siyah'), aliases: ['cline'] }
   ];
-  const HUD_PANELS = { stream: '#hudStream', detail: '#hudDetail', files: '#hudFiles', tasks: '#hudTasks', auto: '#hudAuto' };
+  const HUD_PANELS = { stream: '#hudStream', detail: '#hudDetail', files: '#hudFiles', tasks: '#hudTasks', auto: '#hudAuto', schedule: '#hudSchedule', quota: '#hudQuota' };
   const HUD_STATUS_RANK = { running: 0, pending: 1 };
   let officeActive = false;
   let officeFullscreen = false;
@@ -1656,6 +1656,7 @@
     const files = $('#tabFilesCount'); if (files) files.textContent = data.moves.length ? String(data.moves.length) : '';
     const tasks = $('#tabTasksCount'); if (tasks) tasks.textContent = data.tasks.length ? (running ? running + '/' + data.tasks.length : String(data.tasks.length)) : '';
     const autoBadge = $('#tabAutoCount'); if (autoBadge && autoData) autoBadge.textContent = `${autoData.completedCount}/${autoData.total}`;
+    const schedBadge = $('#tabScheduleCount'); if (schedBadge) schedBadge.textContent = scheduleTasksData && scheduleTasksData.length ? String(scheduleTasksData.length) : '';
   }
   function renderAgentPills() {
     const box = $('#agentPills'); if (!box) return;
@@ -2075,6 +2076,831 @@
       panel.appendChild(logBox);
     }
   }
+
+  let scheduleTasksData = [];
+  async function fetchScheduledTasks() {
+    try {
+      const res = await fetch('/api/scheduled/tasks', { headers: { 'x-observatory-token': token } });
+      if (res.ok) {
+        const d = await res.json();
+        scheduleTasksData = d.tasks || [];
+        const schedBadge = $('#tabScheduleCount');
+        if (schedBadge) schedBadge.textContent = scheduleTasksData.length ? String(scheduleTasksData.length) : '';
+      }
+    } catch (e) {
+      console.warn('fetchScheduledTasks failed:', e);
+    }
+  }
+
+  let scheduleViewMode = 'calendar'; // 'calendar' | 'list'
+
+  async function renderHudSchedule() {
+    const panel = $('#hudSchedule'); if (!panel) return;
+    await fetchScheduledTasks();
+    panel.replaceChildren();
+
+    const head = el('div', 'hud-section-head');
+    const left = el('div', 'hud-section-title', '📅 Planlanmış Görevler & Zamanlayıcı (Google Schedule Cockpit)');
+    const right = el('div', 'hud-section-actions');
+
+    const viewToggleBtn = el('button', 'hud-btn btn-primary', scheduleViewMode === 'calendar' ? '📋 Liste & Form Görünümü' : '📅 Google Takvim Görünümü');
+    viewToggleBtn.type = 'button';
+    viewToggleBtn.onclick = () => {
+      scheduleViewMode = scheduleViewMode === 'calendar' ? 'list' : 'calendar';
+      renderHudSchedule();
+    };
+    right.appendChild(viewToggleBtn);
+
+    const refreshBtn = el('button', 'hud-btn', '🔄 Yenile');
+    refreshBtn.type = 'button';
+    refreshBtn.onclick = async () => { await fetchScheduledTasks(); renderHudSchedule(); };
+    right.appendChild(refreshBtn);
+
+    head.append(left, right);
+    panel.appendChild(head);
+
+    // --- NEXT TASK COUNTDOWN BANNER ---
+    const sortedTasks = [...scheduleTasksData].sort((a, b) => new Date(a.nextRunAt).getTime() - new Date(b.nextRunAt).getTime());
+    const nextTask = sortedTasks.find(t => new Date(t.nextRunAt).getTime() > Date.now()) || sortedTasks[0];
+
+    if (nextTask) {
+      const banner = el('div', 'hud-cal-banner');
+      const targetDate = new Date(nextTask.nextRunAt);
+      const diffMs = targetDate.getTime() - Date.now();
+      const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+      const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+      let countdown = '';
+      if (diffMs <= 0) countdown = 'TETİKTE / ÇALIŞIYOR';
+      else if (diffHours > 24) countdown = `${Math.floor(diffHours / 24)}g ${diffHours % 24}s kaldı`;
+      else countdown = `${diffHours}s ${diffMins}dk kaldı`;
+
+      banner.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:18px;">⏳</span>
+          <div>
+            <div style="font-weight:700;font-size:13px;">
+              Sıradaki Otonom Görev: 
+              <span class="hud-badge agent-${nextTask.agent}">${nextTask.agent.toUpperCase()}</span>
+              ${nextTask.model ? `<span class="hud-badge">${nextTask.model}</span>` : ''}
+              ${nextTask.loopUntilRateLimit ? '<span class="hud-badge hud-badge-loop">🔁 LOOP</span>' : ''}
+              <strong>${nextTask.title}</strong>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Hedef Zaman: ${targetDate.toLocaleString('tr-TR')} • Dizin: ${nextTask.cwd ? nextTask.cwd.split(/[\\\\/]/).pop() : 'Default'}</div>
+          </div>
+        </div>
+        <div style="font-weight:700;color:var(--accent);font-size:13px;padding:4px 10px;background:var(--sunken);border-radius:6px;border:1px solid var(--border);">
+          ⏳ ${countdown}
+        </div>
+      `;
+      panel.appendChild(banner);
+    }
+
+    // --- VIEW 1: GOOGLE CALENDAR GRID ---
+    if (scheduleViewMode === 'calendar') {
+      const calBox = el('div', 'hud-block');
+      const calHead = el('div', 'hud-block-head');
+      calHead.appendChild(el('span', 'hud-block-title', '🗓️ Haftalık 7 Günlük Görev Akışı (Google Calendar View)'));
+      
+      const newBtn = el('button', 'hud-btn btn-sm btn-primary', '➕ Yeni Görev Ekle');
+      newBtn.type = 'button';
+      newBtn.onclick = () => { scheduleViewMode = 'list'; renderHudSchedule(); };
+      calHead.appendChild(newBtn);
+      calBox.appendChild(calHead);
+
+      // Determine current week days (Monday - Sunday)
+      const now = new Date();
+      const currentDay = now.getDay(); // 0: Sun, 1: Mon, ...
+      const mondayOffset = currentDay === 0 ? -6 : 1 - currentDay;
+      const monday = new Date(now);
+      monday.setDate(now.getDate() + mondayOffset);
+      monday.setHours(0, 0, 0, 0);
+
+      const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+      const weekDays = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        const isToday = d.toDateString() === now.toDateString();
+        weekDays.push({
+          dayIndex: (i + 1) % 7, // 1: Mon, 2: Tue, ..., 0: Sun
+          name: dayNames[i],
+          dateNum: d.getDate(),
+          month: d.getMonth() + 1,
+          isToday,
+          fullDate: d
+        });
+      }
+
+      // Calendar Grid Layout
+      const grid = el('div', 'hud-cal-grid');
+      // Corner Header
+      const corner = el('div', 'hud-cal-day-head');
+      corner.textContent = 'Saat';
+      corner.style.color = 'var(--muted)';
+      grid.appendChild(corner);
+
+      // 7 Day Headers
+      weekDays.forEach(wd => {
+        const dHead = el('div', `hud-cal-day-head${wd.isToday ? ' today' : ''}`);
+        dHead.innerHTML = `<div>${wd.name} ${wd.dateNum}</div>${wd.isToday ? '<div style="font-size:9px;color:var(--accent);">● BUGÜN</div>' : ''}`;
+        grid.appendChild(dHead);
+      });
+
+      // Hour rows from 08:00 to 22:00 (every 2 hours)
+      const hourSlots = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
+      hourSlots.forEach(slotHour => {
+        const hNum = parseInt(slotHour, 10);
+        // Time Label
+        const timeCell = el('div', 'hud-cal-time-slot');
+        timeCell.textContent = slotHour;
+        grid.appendChild(timeCell);
+
+        // 7 Day Cells
+        weekDays.forEach(wd => {
+          const cell = el('div', 'hud-cal-cell');
+          cell.style.position = 'relative';
+
+          // Match tasks that fall on this weekday and hour range [hNum, hNum + 2)
+          const matchedTasks = scheduleTasksData.filter(t => {
+            const nextDate = new Date(t.nextRunAt);
+            const matchesDay = nextDate.getDay() === wd.dayIndex || (t.scheduleType === 'weekly' && t.weekday === wd.dayIndex) || (t.scheduleType === 'daily');
+            const taskHour = nextDate.getHours();
+            return matchesDay && (taskHour >= hNum && taskHour < hNum + 2);
+          });
+
+          matchedTasks.forEach(task => {
+            const ev = el('div', `hud-cal-event agent-${task.agent}`);
+            const runDate = new Date(task.nextRunAt);
+            const timeStr = `${String(runDate.getHours()).padStart(2, '0')}:${String(runDate.getMinutes()).padStart(2, '0')}`;
+            ev.innerHTML = `<strong>${timeStr}</strong> ${task.title}`;
+            ev.title = `[${task.agent.toUpperCase()}] ${task.title}\nModel: ${task.model || 'Default'}\nPrompt: ${task.prompt}\nKlasör: ${task.cwd}\nDurum: ${task.status}`;
+            
+            ev.onclick = (e) => {
+              e.stopPropagation();
+              const doTrigger = confirm(`"${task.title}" görevini şimdi tetiklemek istiyor musunuz?\n(Ajan: ${task.agent}, Model: ${task.model || 'Default'})`);
+              if (doTrigger) {
+                fetch('/api/scheduled/trigger', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+                  body: JSON.stringify({ id: task.id })
+                }).then(() => {
+                  alert('Görev tetiklendi!');
+                  setTimeout(() => { fetchScheduledTasks().then(renderHudSchedule); }, 1500);
+                });
+              }
+            };
+            cell.appendChild(ev);
+          });
+
+          grid.appendChild(cell);
+        });
+      });
+
+      calBox.appendChild(grid);
+      panel.appendChild(calBox);
+    }
+
+    // --- VIEW 2: FORM & LIST VIEW ---
+    if (scheduleViewMode === 'list') {
+      // Form to create scheduled task
+      const formBox = el('div', 'hud-block');
+      const formHead = el('div', 'hud-block-head');
+      formHead.appendChild(el('span', 'hud-block-title', '➕ Yeni Planlanmış Görev Oluştur'));
+      formBox.appendChild(formHead);
+
+      const formGrid = el('div', 'hud-form-grid');
+
+      // Title
+      const titleGroup = el('div', 'hud-form-group');
+      titleGroup.appendChild(el('label', 'hud-label', 'Görev Başlığı:'));
+      const titleInput = el('input', 'hud-input');
+      titleInput.type = 'text';
+      titleInput.placeholder = 'Örn: Salı 13:30 Claude Code PixelVFX Refactor';
+      titleInput.value = 'Salı 13:30 Claude Code PixelVFX Refactor';
+      titleGroup.appendChild(titleInput);
+      formGrid.appendChild(titleGroup);
+
+      // Agent dropdown
+      const agentGroup = el('div', 'hud-form-group');
+      agentGroup.appendChild(el('label', 'hud-label', 'Hedef Ajan:'));
+      const agentSelect = el('select', 'hud-select');
+      [
+        { id: 'claude', name: 'Claude Code (Anthropic)' },
+        { id: 'codex', name: 'OpenAI Codex (GPT-6.1)' },
+        { id: 'opencode', name: 'OpenCode (DeepSeek v4.1)' },
+        { id: 'agy', name: 'Google Antigravity (Gemini 4 Argon)' }
+      ].forEach(ag => {
+        const opt = el('option', '', ag.name);
+        opt.value = ag.id;
+        agentSelect.appendChild(opt);
+      });
+      agentGroup.appendChild(agentSelect);
+      formGrid.appendChild(agentGroup);
+
+      // Dynamic Model Selection & Discovery
+      const modelGroup = el('div', 'hud-form-group');
+      const modelHead = el('div', '', [
+        el('label', 'hud-label', 'Model Seçimi (CLI Otomatik Keşif):')
+      ]);
+      modelHead.style.display = 'flex';
+      modelHead.style.justifyContent = 'space-between';
+      modelHead.style.alignItems = 'center';
+
+      const modelSelect = el('select', 'hud-select');
+      const customModelInput = el('input', 'hud-input');
+      customModelInput.type = 'text';
+      customModelInput.placeholder = 'Özel model adını yazın (örn: claude-fable-5-2, my-custom-model)...';
+      customModelInput.style.display = 'none';
+
+      const updateModelOptions = async (agentId) => {
+        modelSelect.replaceChildren();
+        const defOpt = el('option', '', 'Varsayılan (Ajan Ayarları)');
+        defOpt.value = 'default';
+        modelSelect.appendChild(defOpt);
+
+        try {
+          const res = await fetch(`/api/models/discovered?agent=${agentId}`, {
+            headers: { 'x-observatory-token': token }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const models = data.models || [];
+            models.forEach(m => {
+              const opt = el('option', '', `${m.name} (${m.source})`);
+              opt.value = m.id;
+              if (m.id === 'claude-fable-5-2' && agentId === 'claude') opt.selected = true;
+              modelSelect.appendChild(opt);
+            });
+          }
+        } catch (e) {
+          console.warn('Model keşfi yüklenemedi:', e);
+        }
+
+        const customOpt = el('option', '', '➕ Özel / Manuel Model Gir...');
+        customOpt.value = '__custom__';
+        modelSelect.appendChild(customOpt);
+      };
+
+      agentSelect.onchange = () => {
+        updateModelOptions(agentSelect.value);
+      };
+      modelSelect.onchange = () => {
+        if (modelSelect.value === '__custom__') {
+          customModelInput.style.display = '';
+          customModelInput.focus();
+        } else {
+          customModelInput.style.display = 'none';
+        }
+      };
+
+      updateModelOptions('claude');
+
+      modelGroup.append(modelHead, modelSelect, customModelInput);
+      formGrid.appendChild(modelGroup);
+
+      // Autonomous Loop Until Rate Limit Toggle
+      const loopGroup = el('div', 'hud-form-group');
+      const loopHead = el('label', 'hud-label', 'Otonom Kota & Döngü Politikası:');
+      const loopLabel = el('label', 'hud-checkbox-label');
+      loopLabel.style.display = 'flex';
+      loopLabel.style.alignItems = 'center';
+      loopLabel.style.gap = '8px';
+      loopLabel.style.marginTop = '6px';
+      loopLabel.style.cursor = 'pointer';
+
+      const loopCheckbox = el('input');
+      loopCheckbox.type = 'checkbox';
+      loopCheckbox.checked = true;
+      const loopText = el('span', '', '🔁 Kotaya Takılana Kadar Döngüde Tut (loopUntilRateLimit)');
+      loopText.style.fontWeight = '600';
+      loopText.style.color = 'var(--accent)';
+
+      loopLabel.append(loopCheckbox, loopText);
+      loopGroup.append(loopHead, loopLabel);
+      const loopDesc = el('small', 'hud-help-text', 'Görev tamamlandığında ajanın kota durumu kontrol edilir; kota dolana kadar yeni hedeflere otonom devam eder.');
+      loopGroup.appendChild(loopDesc);
+      formGrid.appendChild(loopGroup);
+
+      // CWD / Target Project Root
+      const cwdGroup = el('div', 'hud-form-group');
+      cwdGroup.appendChild(el('label', 'hud-label', 'Hedef Proje Dizini (CWD):'));
+      const cwdInput = el('input', 'hud-input');
+      cwdInput.type = 'text';
+      cwdInput.placeholder = 'C:\\Users\\Halil Emre\\Desktop\\GitHub\\games\\PixelVFX-Arena';
+      cwdInput.value = 'C:\\Users\\Halil Emre\\Desktop\\GitHub\\games\\PixelVFX-Arena';
+      cwdGroup.appendChild(cwdInput);
+      formGrid.appendChild(cwdGroup);
+
+      // Schedule Type
+      const typeGroup = el('div', 'hud-form-group');
+      typeGroup.appendChild(el('label', 'hud-label', 'Zamanlama Türü:'));
+      const typeSelect = el('select', 'hud-select');
+      [
+        { id: 'weekly', name: 'Haftalık (Her Hafta Belirli Gün & Saat)' },
+        { id: 'daily', name: 'Günlük (Her Gün Aynı Saat)' },
+        { id: 'once', name: 'Tek Seferlik (Belirli Tarih ve Saat)' }
+      ].forEach(st => {
+        const opt = el('option', '', st.name);
+        opt.value = st.id;
+        typeSelect.appendChild(opt);
+      });
+      typeGroup.appendChild(typeSelect);
+      formGrid.appendChild(typeGroup);
+
+      // Weekday dropdown (Pazar..Cumartesi)
+      const weekdayGroup = el('div', 'hud-form-group');
+      weekdayGroup.appendChild(el('label', 'hud-label', 'Haftanın Günü:'));
+      const weekdaySelect = el('select', 'hud-select');
+      [
+        { id: 1, name: 'Pazartesi' },
+        { id: 2, name: 'Salı (Önerilen)' },
+        { id: 3, name: 'Çarşamba' },
+        { id: 4, name: 'Perşembe' },
+        { id: 5, name: 'Cuma' },
+        { id: 6, name: 'Cumartesi' },
+        { id: 0, name: 'Pazar' }
+      ].forEach(wd => {
+        const opt = el('option', '', wd.name);
+        opt.value = String(wd.id);
+        if (wd.id === 2) opt.selected = true; // Salı default
+        weekdaySelect.appendChild(opt);
+      });
+      weekdayGroup.appendChild(weekdaySelect);
+      formGrid.appendChild(weekdayGroup);
+
+      // Time of Day
+      const timeGroup = el('div', 'hud-form-group');
+      timeGroup.appendChild(el('label', 'hud-label', 'Çalışma Saati:'));
+      const timeInput = el('input', 'hud-input');
+      timeInput.type = 'time';
+      timeInput.value = '09:42';
+      timeGroup.appendChild(timeInput);
+      formGrid.appendChild(timeGroup);
+
+      // Once DateTime Picker
+      const datetimeGroup = el('div', 'hud-form-group');
+      datetimeGroup.style.display = 'none';
+      datetimeGroup.appendChild(el('label', 'hud-label', 'Tarih ve Saat:'));
+      const datetimeInput = el('input', 'hud-input');
+      datetimeInput.type = 'datetime-local';
+      const tomorrow = new Date(Date.now() + 86400000);
+      datetimeInput.value = tomorrow.toISOString().slice(0, 16);
+      datetimeGroup.appendChild(datetimeInput);
+      formGrid.appendChild(datetimeGroup);
+
+      typeSelect.onchange = () => {
+        if (typeSelect.value === 'once') {
+          datetimeGroup.style.display = '';
+          weekdayGroup.style.display = 'none';
+          timeGroup.style.display = 'none';
+        } else if (typeSelect.value === 'daily') {
+          datetimeGroup.style.display = 'none';
+          weekdayGroup.style.display = 'none';
+          timeGroup.style.display = '';
+        } else {
+          datetimeGroup.style.display = 'none';
+          weekdayGroup.style.display = '';
+          timeGroup.style.display = '';
+        }
+      };
+
+      // Prompt Textarea
+      const promptGroup = el('div', 'hud-form-group hud-form-full');
+      promptGroup.appendChild(el('label', 'hud-label', 'Görev Talimatı / Prompt:'));
+      const promptText = el('textarea', 'hud-textarea');
+      promptText.rows = 3;
+      promptText.placeholder = 'Ajana verilecek tam talimat (örn: PixelVFX-Arena projesinde boss yapay zekasını test et ve iyileştir)...';
+      promptText.value = 'PixelVFX-Arena projesinde dövüş mekaniklerini ve yeni düşman dalgalarını incele, eksik testleri tamamla ve iyileştir.';
+      promptGroup.appendChild(promptText);
+      formGrid.appendChild(promptGroup);
+
+      // Submit button
+      const submitBtn = el('button', 'hud-btn btn-primary hud-btn-large', '📅 Görevi Planla ve Kaydet');
+      submitBtn.type = 'button';
+      submitBtn.onclick = async () => {
+        if (!promptText.value.trim()) {
+          alert('Lütfen bir görev talimatı (prompt) girin.');
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = '⏳ Planlanıyor...';
+
+        try {
+          const chosenModel = modelSelect.value === '__custom__'
+            ? customModelInput.value.trim()
+            : (modelSelect.value === 'default' ? '' : modelSelect.value);
+
+          const payload = {
+            title: titleInput.value.trim() || 'Planlanmış Görev',
+            agent: agentSelect.value,
+            model: chosenModel || undefined,
+            loopUntilRateLimit: loopCheckbox.checked,
+            cwd: cwdInput.value.trim(),
+            scheduleType: typeSelect.value,
+            weekday: Number(weekdaySelect.value),
+            timeOfDay: timeInput.value,
+            scheduledTime: datetimeInput.value,
+            prompt: promptText.value.trim()
+          };
+
+          const res = await fetch('/api/scheduled/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            await fetchScheduledTasks();
+            scheduleViewMode = 'calendar';
+            renderHudSchedule();
+          } else {
+            alert('Görev planlanamadı.');
+          }
+        } catch (err) {
+          alert('Hata: ' + err.message);
+        }
+      };
+
+      formBox.appendChild(formGrid);
+      formBox.appendChild(el('div', 'hud-form-actions', [submitBtn]));
+      panel.appendChild(formBox);
+
+      // List of Scheduled Tasks
+      const listBox = el('div', 'hud-block');
+      const listHead = el('div', 'hud-block-head');
+      listHead.appendChild(el('span', 'hud-block-title', `📋 Planlanmış Görevler Listesi (${scheduleTasksData.length})`));
+      listBox.appendChild(listHead);
+
+      if (scheduleTasksData.length === 0) {
+        const empty = el('div', 'hud-empty', 'Henüz planlanmış bir görev bulunmuyor. Yukarıdaki formu kullanarak yeni bir görev planlayabilirsiniz.');
+        listBox.appendChild(empty);
+      } else {
+        const listEl = el('div', 'hud-schedule-list');
+        scheduleTasksData.forEach((task) => {
+          const card = el('div', 'hud-schedule-card');
+          const cardHead = el('div', 'hud-schedule-card-head');
+
+          const titleDiv = el('div', 'hud-schedule-card-title');
+          titleDiv.appendChild(el('span', 'hud-badge agent-' + task.agent, task.agent.toUpperCase()));
+          if (task.model) {
+            titleDiv.appendChild(el('span', 'hud-badge', task.model));
+          }
+          if (task.loopUntilRateLimit) {
+            titleDiv.appendChild(el('span', 'hud-badge hud-badge-loop', `🔁 LOOP${task.loopCount ? ` #${task.loopCount}` : ''}`));
+          }
+          titleDiv.appendChild(el('strong', '', ' ' + task.title));
+
+          const targetDate = new Date(task.nextRunAt);
+          const diffMs = targetDate.getTime() - Date.now();
+          const diffHours = Math.round(diffMs / (1000 * 60 * 60));
+          let countdownStr = '';
+          if (diffMs <= 0) countdownStr = '⏳ Tetikte / Bekliyor';
+          else if (diffHours > 24) countdownStr = `⏳ ${Math.floor(diffHours / 24)} gün ${diffHours % 24} saat kaldı`;
+          else countdownStr = `⏳ ${diffHours} saat kaldı`;
+
+          const countdownBadge = el('span', 'hud-schedule-countdown', countdownStr);
+          cardHead.append(titleDiv, countdownBadge);
+          card.appendChild(cardHead);
+
+          // Schedule Meta
+          const meta = el('div', 'hud-schedule-meta');
+          let schedDesc = '';
+          if (task.scheduleType === 'weekly') {
+            const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+            schedDesc = `Haftalık ${days[task.weekday ?? 2]} @ ${task.timeOfDay}`;
+          } else if (task.scheduleType === 'daily') {
+            schedDesc = `Her Gün @ ${task.timeOfDay}`;
+          } else {
+            schedDesc = `Tek Seferlik: ${task.scheduledTime}`;
+          }
+
+          meta.appendChild(el('span', 'hud-auto-tag', `🗓 ${schedDesc}`));
+          meta.appendChild(el('span', 'hud-auto-tag', `🎯 Sıradaki: ${targetDate.toLocaleString('tr-TR')}`));
+          meta.appendChild(el('span', 'hud-auto-tag', `📁 ${task.cwd ? task.cwd.split(/[\\\\/]/).pop() : 'Default'}`));
+          meta.appendChild(el('span', 'hud-auto-tag tag-status-' + task.status.toLowerCase(), `● ${task.status}`));
+          if (task.runCount) meta.appendChild(el('span', 'hud-auto-tag', `🔁 ${task.runCount} kez çalıştı`));
+          card.appendChild(meta);
+
+          // Prompt Preview
+          const promptDiv = el('div', 'hud-schedule-prompt', `"${task.prompt}"`);
+          card.appendChild(promptDiv);
+
+          if (task.lastResult) {
+            const resBox = el('div', 'hud-schedule-result');
+            resBox.appendChild(el('small', '', 'Son Çalışma Çıktısı: '));
+            resBox.appendChild(el('code', '', task.lastResult.slice(-300)));
+            card.appendChild(resBox);
+          }
+
+          // Actions
+          const actionsDiv = el('div', 'hud-schedule-actions');
+          const triggerNowBtn = el('button', 'hud-btn btn-sm btn-primary', '▶ Hemen Çalıştır (Test Et)');
+          triggerNowBtn.type = 'button';
+          triggerNowBtn.onclick = async () => {
+            if (!confirm(`"${task.title}" görevini şimdi hemen tetiklemek istiyor musunuz?`)) return;
+            triggerNowBtn.disabled = true;
+            triggerNowBtn.textContent = '⏳ Çalıştırılıyor...';
+            await fetch('/api/scheduled/trigger', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+              body: JSON.stringify({ id: task.id })
+            });
+            setTimeout(async () => {
+              await fetchScheduledTasks();
+              renderHudSchedule();
+            }, 1500);
+          };
+
+          const deleteBtn = el('button', 'hud-btn btn-sm btn-danger', '❌ Görevi Sil');
+          deleteBtn.type = 'button';
+          deleteBtn.onclick = async () => {
+            if (!confirm(`"${task.title}" görevini silmek istediğinize emin misiniz?`)) return;
+            await fetch('/api/scheduled/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+              body: JSON.stringify({ id: task.id })
+            });
+            await fetchScheduledTasks();
+            renderHudSchedule();
+          };
+
+          actionsDiv.append(triggerNowBtn, deleteBtn);
+          card.appendChild(actionsDiv);
+
+          listEl.appendChild(card);
+        });
+        listBox.appendChild(listEl);
+      }
+
+      panel.appendChild(listBox);
+    }
+  }
+
+  let quotaDataCache = null;
+  async function fetchQuotaTelemetry() {
+    try {
+      const res = await fetch('/api/quota', { headers: { 'x-observatory-token': token } });
+      if (res.ok) {
+        const d = await res.json();
+        quotaDataCache = d.data || null;
+        updateTopQuotaBadge();
+      }
+    } catch (e) {
+      console.warn('fetchQuotaTelemetry failed:', e);
+    }
+  }
+
+  function updateTopQuotaBadge() {
+    const btn = $('#quotaTopBtn');
+    if (!btn || !quotaDataCache) return;
+    const c = quotaDataCache.claude?.usage_percent ?? 0;
+    const x = quotaDataCache.codex?.usage_percent_5h ?? 0;
+    const a = quotaDataCache.antigravity?.five_hour_percent ?? 0;
+    btn.textContent = `📊 Kotalar: 🟣 %${Math.round(c)} 🟢 %${Math.round(x)} 🔵 %${Math.round(a)}`;
+  }
+
+  async function renderHudQuota() {
+    const panel = $('#hudQuota'); if (!panel) return;
+    await fetchQuotaTelemetry();
+    panel.replaceChildren();
+
+    const head = el('div', 'hud-block-head');
+    head.appendChild(el('div', 'hud-block-title', '📊 Tri-Agent Canlı Kota & Limit İzleyici'));
+    const right = el('div', 'hud-actions');
+    const refreshBtn = el('button', 'hud-btn', '🔄 Yenile');
+    refreshBtn.type = 'button';
+    refreshBtn.onclick = async () => { await fetchQuotaTelemetry(); renderHudQuota(); };
+    right.appendChild(refreshBtn);
+    head.appendChild(right);
+    panel.appendChild(head);
+
+    if (!quotaDataCache) {
+      const empty = el('div', 'hud-empty', 'Kota telemetri verisi alınamadı.');
+      panel.appendChild(empty);
+      return;
+    }
+
+    const q = quotaDataCache;
+    const grid = el('div', 'hud-quota-grid');
+
+    // 1. Claude Code
+    const cl = q.claude || {};
+    const clCard = el('div', 'hud-quota-card');
+    clCard.style.borderLeft = '4px solid #a855f7';
+    const clHead = el('div', 'hud-quota-card-head');
+    clHead.innerHTML = `<strong>🟣 Claude Code</strong> <span class="hud-badge agent-claude">${cl.status || 'Aktif'}</span>`;
+    const clMeta = el('div', 'hud-quota-meta');
+    clMeta.innerHTML = `<div>Hesap: <code>${cl.account || 'Bilinmiyor'}</code></div><div>Model: <strong>${cl.model || 'Bilinmiyor'}</strong> (${cl.tier || 'Pro'})</div>`;
+    
+    const clBarBox = el('div', 'hud-quota-bar-box');
+    const clPct = Math.min(100, Math.round(cl.usage_percent || 0));
+    clBarBox.innerHTML = `
+      <div class="hud-quota-bar-label"><span>5 Saatlik Token Havuzu: <strong>${(cl.tokens_5h || 0).toLocaleString()} / ${(cl.token_limit_5h || 200000).toLocaleString()}</strong></span> <span>%${clPct}</span></div>
+      <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${clPct}%; background: linear-gradient(90deg, #a855f7, #c084fc);"></div></div>
+      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${cl.countdown_text || '--'}</strong> (Saat: ${cl.reset_clock || '--'})</div>
+    `;
+    clCard.append(clHead, clMeta, clBarBox);
+    grid.appendChild(clCard);
+
+    // 2. OpenAI Codex
+    const cx = q.codex || {};
+    const cxCard = el('div', 'hud-quota-card');
+    cxCard.style.borderLeft = '4px solid #22c55e';
+    const cxHead = el('div', 'hud-quota-card-head');
+    cxHead.innerHTML = `<strong>🟢 OpenAI Codex</strong> <span class="hud-badge agent-codex">${cx.status || 'Boşta'}</span>`;
+    const cxMeta = el('div', 'hud-quota-meta');
+    cxMeta.innerHTML = `<div>Model: <strong>${cx.model || 'GPT-6.1 Sol'}</strong> (reasoning: ${cx.reasoning || 'low'})</div><div>Haftalık Tüketim: <strong>${((cx.tokens_7d || 0)/1e6).toFixed(2)}M / ${((cx.token_limit_7d || 4e6)/1e6).toFixed(1)}M</strong></div>`;
+    
+    const cxBarBox = el('div', 'hud-quota-bar-box');
+    const cxPct = Math.min(100, Math.round(cx.usage_percent_5h || 0));
+    cxBarBox.innerHTML = `
+      <div class="hud-quota-bar-label"><span>5 Saatlik Oturum: <strong>${(cx.tokens_5h || 0).toLocaleString()} / ${(cx.token_limit_5h || 250000).toLocaleString()}</strong></span> <span>%${cxPct}</span></div>
+      <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${cxPct}%; background: linear-gradient(90deg, #22c55e, #4ade80);"></div></div>
+      <div class="hud-quota-reset">Durum: <strong>${cx.countdown_text || 'Sıfırlandı / Hazır'}</strong></div>
+    `;
+    cxCard.append(cxHead, cxMeta, cxBarBox);
+    grid.appendChild(cxCard);
+
+    // 3. Google Antigravity (Varsayılan Özet)
+    const ag = q.antigravity || {};
+    const agCard = el('div', 'hud-quota-card');
+    agCard.style.borderLeft = '4px solid #3b82f6';
+    const agHead = el('div', 'hud-quota-card-head');
+    agHead.innerHTML = `<strong>🔵 Google Antigravity</strong> <span class="hud-badge agent-gemini">${ag.status || 'Aktif'}</span>`;
+    const agMeta = el('div', 'hud-quota-meta');
+    agMeta.innerHTML = `<div>Hesap: <code>${ag.account || 'Bilinmiyor'}</code></div><div>Model: <strong>${ag.model || 'Gemini 4 Argon'}</strong></div>`;
+    
+    const agBarBox = el('div', 'hud-quota-bar-box');
+    const agPct = Math.min(100, Math.round(ag.five_hour_percent || 0));
+    agBarBox.innerHTML = `
+      <div class="hud-quota-bar-label"><span>5 Saatlik İstek Kotası: <strong>${ag.requests_5h || 0} / ${ag.step_limit_5h || 1000}</strong></span> <span>%${agPct}</span></div>
+      <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${agPct}%; background: linear-gradient(90deg, #3b82f6, #60a5fa);"></div></div>
+      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${ag.countdown_text || '--'}</strong> (Günlük RPD: ${ag.requests_today || 0}/${ag.rpd_limit || 2000})</div>
+    `;
+    agCard.append(agHead, agMeta, agBarBox);
+    grid.appendChild(agCard);
+
+    panel.appendChild(grid);
+
+    // --- 4. MULTI-ACCOUNT GOOGLE/GMAIL QUOTA SECTION ---
+    const accBox = el('div', 'hud-block');
+    accBox.style.marginTop = '16px';
+    const accHead = el('div', 'hud-block-head');
+    accHead.appendChild(el('span', 'hud-block-title', '🌐 Google / Gmail Çoklu Hesap Yönetimi & Kota Dağılımı'));
+
+    const addToggleBtn = el('button', 'hud-btn btn-sm btn-primary', '➕ Yeni Gmail Hesabı Ekle');
+    addToggleBtn.type = 'button';
+    accHead.appendChild(addToggleBtn);
+    accBox.appendChild(accHead);
+
+    // Inline Add Account Form
+    const addForm = el('div', 'hud-form-grid');
+    addForm.style.display = 'none';
+    addForm.style.background = 'var(--sunken)';
+    addForm.style.padding = '12px';
+    addForm.style.borderRadius = '8px';
+    addForm.style.marginBottom = '12px';
+    addForm.style.border = '1px solid var(--border)';
+
+    const emailGroup = el('div', 'hud-form-group');
+    emailGroup.appendChild(el('label', 'hud-label', 'Gmail Adresi:'));
+    const emailInput = el('input', 'hud-input');
+    emailInput.type = 'email';
+    emailInput.placeholder = 'ornek.hesap@gmail.com';
+    emailGroup.appendChild(emailInput);
+    addForm.appendChild(emailGroup);
+
+    const labelGroup = el('div', 'hud-form-group');
+    labelGroup.appendChild(el('label', 'hud-label', 'Hesap Etiketi:'));
+    const labelInput = el('input', 'hud-input');
+    labelInput.type = 'text';
+    labelInput.placeholder = 'Örn: Yedek, İkincil, İş Hesabı';
+    labelGroup.appendChild(labelInput);
+    addForm.appendChild(labelGroup);
+
+    const rpdGroup = el('div', 'hud-form-group');
+    rpdGroup.appendChild(el('label', 'hud-label', 'Günlük RPD Limiti:'));
+    const rpdInput = el('input', 'hud-input');
+    rpdInput.type = 'number';
+    rpdInput.value = '2000';
+    rpdGroup.appendChild(rpdInput);
+    addForm.appendChild(rpdGroup);
+
+    const stepGroup = el('div', 'hud-form-group');
+    stepGroup.appendChild(el('label', 'hud-label', '5-Saatlik İstek Limiti:'));
+    const stepInput = el('input', 'hud-input');
+    stepInput.type = 'number';
+    stepInput.value = '1000';
+    stepGroup.appendChild(stepInput);
+    addForm.appendChild(stepGroup);
+
+    const saveAccBtn = el('button', 'hud-btn btn-primary hud-btn-large', '💾 Hesabı Kaydet ve Bağla');
+    saveAccBtn.type = 'button';
+    saveAccBtn.onclick = async () => {
+      const email = emailInput.value.trim();
+      if (!email || !email.includes('@')) {
+        alert('Lütfen geçerli bir Gmail adresi girin.');
+        return;
+      }
+      saveAccBtn.disabled = true;
+      saveAccBtn.textContent = '⏳ Kaydediliyor...';
+      try {
+        const res = await fetch('/api/accounts/google/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+          body: JSON.stringify({
+            email,
+            label: labelInput.value.trim() || undefined,
+            rpdLimit: Number(rpdInput.value) || 2000,
+            stepLimit5h: Number(stepInput.value) || 1000
+          })
+        });
+        if (res.ok) {
+          alert('Gmail hesabı başarıyla eklendi!');
+          await fetchQuotaTelemetry();
+          renderHudQuota();
+        } else {
+          alert('Hesap eklenemedi.');
+        }
+      } catch (err) {
+        alert('Hata: ' + err.message);
+      }
+    };
+
+    const formActions = el('div', 'hud-form-actions', [saveAccBtn]);
+    addForm.appendChild(formActions);
+    accBox.appendChild(addForm);
+
+    addToggleBtn.onclick = () => {
+      addForm.style.display = addForm.style.display === 'none' ? 'grid' : 'none';
+      if (addForm.style.display !== 'none') emailInput.focus();
+    };
+
+    // Render Accounts Grid
+    const accountsList = q.antigravity_accounts || [
+      {
+        email: ag.account || 'sevdalar1998@gmail.com',
+        label: 'Varsayılan',
+        is_default: true,
+        requests_5h: ag.requests_5h || 0,
+        step_limit_5h: ag.step_limit_5h || 1000,
+        requests_today: ag.requests_today || 0,
+        rpd_limit: ag.rpd_limit || 2000,
+        countdown_text: ag.countdown_text || 'Hazır',
+        reset_clock: ag.reset_clock || '--'
+      }
+    ];
+
+    const accGrid = el('div', 'hud-quota-grid');
+    accountsList.forEach(acc => {
+      const card = el('div', 'hud-quota-card');
+      card.style.borderLeft = '4px solid #3b82f6';
+      
+      const cHead = el('div', 'hud-quota-card-head');
+      cHead.innerHTML = `
+        <div>
+          <strong>📧 ${acc.email}</strong>
+          ${acc.label ? `<span class="hud-badge">${acc.label}</span>` : ''}
+          ${acc.is_default ? '<span class="hud-badge agent-gemini">VARSAYILAN</span>' : ''}
+        </div>
+      `;
+
+      if (!acc.is_default) {
+        const delBtn = el('button', 'hud-btn btn-sm btn-danger', '🗑 Kaldır');
+        delBtn.type = 'button';
+        delBtn.onclick = async () => {
+          if (!confirm(`"${acc.email}" hesabını kaldırmak istediğinize emin misiniz?`)) return;
+          await fetch('/api/accounts/google/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+            body: JSON.stringify({ email: acc.email })
+          });
+          await fetchQuotaTelemetry();
+          renderHudQuota();
+        };
+        cHead.appendChild(delBtn);
+      }
+      card.appendChild(cHead);
+
+      const fiveHourPct = Math.min(100, Math.round(((acc.requests_5h || 0) / (acc.step_limit_5h || 1000)) * 100));
+      const dailyPct = Math.min(100, Math.round(((acc.requests_today || 0) / (acc.rpd_limit || 2000)) * 100));
+
+      const bBox = el('div', 'hud-quota-bar-box');
+      bBox.innerHTML = `
+        <div class="hud-quota-bar-label"><span>5-Saatlik Kota: <strong>${acc.requests_5h || 0} / ${acc.step_limit_5h || 1000}</strong></span> <span>%${fiveHourPct}</span></div>
+        <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${fiveHourPct}%; background: linear-gradient(90deg, #3b82f6, #60a5fa);"></div></div>
+        <div class="hud-quota-bar-label" style="margin-top:8px;"><span>Günlük RPD: <strong>${acc.requests_today || 0} / ${acc.rpd_limit || 2000}</strong></span> <span>%${dailyPct}</span></div>
+        <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${dailyPct}%; background: linear-gradient(90deg, #0ea5e9, #38bdf8);"></div></div>
+        <div class="hud-quota-reset" style="margin-top:6px;">⏳ Sıfırlanma: <strong>${acc.countdown_text || 'Hazır'}</strong> (Saat: ${acc.reset_clock || '--'})</div>
+      `;
+      card.appendChild(bBox);
+      accGrid.appendChild(card);
+    });
+
+    accBox.appendChild(accGrid);
+    panel.appendChild(accBox);
+  }
+
   function renderDrawer() {
     const box = $('#agentCards'); if (!box) return;
     ensureHudAgent();
@@ -2086,6 +2912,8 @@
     else if (currentHudTab === 'files') renderHudFiles();
     else if (currentHudTab === 'tasks') renderHudTasks();
     else if (currentHudTab === 'auto') renderHudAuto();
+    else if (currentHudTab === 'schedule') renderHudSchedule();
+    else if (currentHudTab === 'quota') renderHudQuota();
   }
 
   function scheduleDrawer() { // SSE olaylarında en çok ~4 yenileme/sn
@@ -3329,6 +4157,13 @@
     $('#langBtn').onclick = () => I18N.changeLanguage(I18N.language === 'tr' ? 'en' : 'tr');
     const tokenBtn = $('#tokenBtn');
     if (tokenBtn) tokenBtn.onclick = () => window.open(analyzerBase(), '_blank', 'noopener');
+    const quotaTopBtn = $('#quotaTopBtn');
+    if (quotaTopBtn) {
+      quotaTopBtn.onclick = () => {
+        setOfficeView(true);
+        switchHudTab('quota');
+      };
+    }
     $('#themeBtn').onclick = () => { ObsTheme.set(ObsTheme.get() === 'dark' ? 'light' : 'dark'); refreshTheme(); };
     $('#jump').onclick = () => { scrollDown(true); $('#jump').hidden = true; };
     $('#modelBtn').onclick = (ev) => { ev.stopPropagation(); openModelMenu(); };
@@ -3417,6 +4252,7 @@
     } catch { /* ignore */ }
     setInterval(refreshConfig, 60000);
     refreshTermSessions(); setInterval(refreshTermSessions, 30000);
+    fetchQuotaTelemetry(); setInterval(fetchQuotaTelemetry, 30000);
     setInterval(refreshCup, 250);
     connect(); $('#prompt').focus();
   }
