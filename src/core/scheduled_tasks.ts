@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { resolveBinary } from './paths.ts';
+import { notifyTaskDone } from '../mcp/task_notifier.ts';
 
 export type ScheduleType = 'once' | 'weekly' | 'daily';
 export type TaskStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
@@ -332,6 +333,21 @@ export async function executeScheduledTask(task: ScheduledTask): Promise<boolean
       runCount: newRunCount,
       loopCount
     });
+  }
+
+  // Antigravity & Sistem Bildirimi Tetikle
+  try {
+    notifyTaskDone({
+      taskId: task.id,
+      agent: task.agent,
+      status: finalStatus.toLowerCase(),
+      durationMs: Date.now() - new Date(task.lastRunAt || Date.now()).getTime(),
+      error: success ? null : resultOutput.slice(-300),
+      loopCount,
+      title: task.title
+    });
+  } catch (notifyErr: any) {
+    console.warn('[ScheduledTasks] notifyTaskDone hatası:', notifyErr?.message);
   }
 
   return success;
