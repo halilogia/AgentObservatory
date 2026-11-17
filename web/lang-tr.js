@@ -17,7 +17,8 @@ ObsI18n.addResources('tr', {
     isolated: 'Bu görev izole worktree\'de çalışıyor: {{branch}}. Ana klasör başka bir yazara ait.'
   },
   perm: { request: 'Onay İsteği', approve: '✓ İzin Ver (Evet)', reject: '✗ Reddet (Hayır)', approved: '✓ İzin Verildi', rejected: '✗ Reddedildi' },
-  nav: { newChat: 'Yeni sohbet', toggle: 'Geçmişi aç veya kapat', history: 'Sohbet geçmişi', office: 'Nexus 3D Ofis' },
+  nav: { newChat: 'Yeni sohbet', tempChat: 'Geçici sohbet', toggle: 'Geçmişi aç veya kapat', history: 'Sohbet geçmişi', office: 'Nexus 3D Ofis' },
+  temp: { banner: 'Geçici Sohbet', title: 'Geçici sohbet', hint: 'Bu oturum geçmişe ve Obsidian\'a kaydedilmez. Sayfadan ayrıldığınızda silinir.' },
   rc: { start: 'Başlıyor…', read: '{{count}} dosya okunuyor', term: 'Komut çalıştırıyor', diff: 'Dosya düzenliyor', task: 'Alt görev çalışıyor', generic: 'Araç kullanıyor', step: 'Adım {{n}}', more: '… +{{n}} satır', stop: 'Durdur', verbRead: 'Okundu', verbReading: 'Okunuyor', verbEdited: 'Düzenlendi', verbEditing: 'Düzenleniyor', verbRan: 'Çalıştırıldı', verbRunning: 'Çalıştırılıyor', verbSearched: 'Arandı', verbSearching: 'Aranıyor', verbTested: 'Test geçti', verbTesting: 'Test çalışıyor', verbTask: 'Alt görev', verbTool: 'Araç', toggle: 'Ayrıntılı görünümü aç veya kapat', open: 'Çalışmayı aç' },
   empty: { title: 'Ne yaptırmak istersin?' },
   composer: { placeholder: 'Bir şey yaz', label: 'İstem', send: 'Gönder', stop: 'Durdur' },
@@ -32,11 +33,11 @@ ObsI18n.addResources('tr', {
   jump: 'En alta in',
   effort: { title: 'Düşünme çabası', none: 'bu motorda yok', low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'X-yüksek', max: 'Maks', ultra: 'Ultra' },
   status: { notInstalled: 'kurulu değil', limited: 'kota dolu', limitUntil: '{{engine}} · limit {{time}}\'e kadar', engines: 'Motor durumları' },
-  term: { title: 'Terminal oturumları', live: 'canlı', liveOnly: 'Çalışanlar' },
+  term: { title: 'Terminal oturumları', live: 'canlı', liveOnly: 'Çalışanlar', kill: 'durdur' },
   history: { today: 'Bugün', yesterday: 'Dün', older: 'Daha önce', delete: 'Sohbeti sil', untitled: 'Sohbet', rename: 'Yeniden adlandır' },
   time: { now: 'şimdi', min: '{{n}} dk', hour: '{{n}} sa', minutes_one: '{{count}} dk', minutes_other: '{{count}} dk', hours_one: '{{count}} saat', hours_other: '{{count}} saat' },
-  slash: { model: 'Modeli seç', new: 'Yeni sohbet başlat', folder: 'Çalışma klasörünü seç', write: 'Yazma kipini aç veya kapat', history: 'Sohbet geçmişini aç veya kapat', copy: 'Son yanıtı panoya kopyala' },
-  slashName: { model: '/model', new: '/yeni', folder: '/klasor', write: '/yaz', history: '/gecmis', copy: '/kopyala' },
+  slash: { model: 'Modeli seç', new: 'Yeni sohbet başlat', temp: 'Geçici sohbet modunu aç veya kapat', folder: 'Çalışma klasörünü seç', write: 'Yazma kipini aç veya kapat', history: 'Sohbet geçmişini aç veya kapat', copy: 'Son yanıtı panoya kopyala' },
+  slashName: { model: '/model', new: '/yeni', temp: '/gecici', folder: '/klasor', write: '/yaz', history: '/gecmis', copy: '/kopyala' },
   meta: { sec: '{{n}} sn', in: 'giriş {{n}}', out: 'çıkış {{n}}' },
   retry: { label: 'Başka motorla dene:' },
   notice: {
@@ -71,6 +72,12 @@ ObsI18n.addResources('tr', {
     no_host: "Tailscale adresi bulunamadı: Tailscale'e giriş yap.",
     wrong_account: 'Bu Tailscale hesabı eşleştirilmiş hesap değil.',
     pair_bad: 'Kod yanlış.', pair_expired: 'Kodun süresi doldu.', pair_locked: 'Çok fazla yanlış deneme.',
+    bad_session: 'Oturum kimliği geçersiz.',
+    bad_terminal: 'Terminal kimliği geçersiz.',
+    terminal_disabled: 'Tarayıcı içi terminal kapalı (OBS_TERMINAL=0).',
+    too_many_terminals: 'Aynı anda en fazla 4 terminal açılabilir.',
+    cwd_not_allowed: 'Klasör izinli köklerin dışında.',
+    terminal_failed: 'Terminal açılamadı.',
     cwd_forbidden: 'Çalışma klasörü izinli köklerin dışında. Menüden "Klasör ekle" ile ekle.',
     snap_missing: 'Anlık görüntü bulunamadı (git temizlenmiş olabilir).',
     not_git: 'Bu klasör git deposu değil: dosyalar geri alınamaz.',
@@ -100,6 +107,7 @@ ObsI18n.addResources('tr', {
   ctx: { btn: 'Bağlam', title: 'Bağlam bilgisi', engine: 'Motor ve takım', model: 'Model', effort: 'Çaba', cwd: 'Çalışma klasörü', session: 'Oturum kimliği', messages: 'Mesaj sayısı', tokens: 'Token (tahmini)', tokensVal: 'giriş {{tin}} · çıkış {{tout}}', cache: 'Önbellek (tahmini)', cacheEmpty: 'henüz yok', cacheOff: 'yalnızca Claude Code', cacheHot: 'sıcak, {{time}} kaldı', cacheCold: 'soğudu', none: '-', auto: 'Otomatik yönlendirme açık', close: 'Kapat' },
   foot: { cwdLocked: 'Bu oturumun klasörü izinli klasörler arasında değil, mesaj gönderilmedi ({{cwd}}). Klasörü ekleyip yeniden dene.', busy: 'Görev çalışırken sohbet değiştirilemez.', disconnected: 'Bağlantı koptu, yeniden deneniyor...', startFailed: 'Başlatılamadı: {{msg}}', writeOn: 'Yazma açık.' },
   engines: {
+    lmstudio: { note: 'Yerel LM Studio sunucusu: yüklü modelle yanıtlar, dosya yazmaz, kabuk komutu çalıştırmaz.' },
     commandcode: { note: 'Plan modunda dosyaları okur ve yanıt verir.' },
     cline: { note: 'Act modunda dosya düzenler; plan modu salt okunur. Otomatik onay açık.' },
     claude: { note: 'Headless modda izin sorulamaz: yalnızca okuma ve yanıt.' },
@@ -108,6 +116,7 @@ ObsI18n.addResources('tr', {
     agy: { note: 'Headless modda yazma izni yok. Düşük hacimde kullan.' }
   },
   models: {
+    local: 'Yerel LM Studio modeli',
     cliDefault: 'CLI içinde seçili model',
     sonnet: 'Günlük kodlama ve ajan işleri',
     opus: 'Karmaşık işler için amiral gemisi',
@@ -117,7 +126,7 @@ ObsI18n.addResources('tr', {
     gemini4argon: 'Google, akıl yürütme ve çok modlu model',
     gemini38flash: 'Google, resmî agy.exe'
   },
-  office: { navigation: 'Diğer masalar için kaydırın veya ok tuşlarını kullanın', subagent: 'Alt ajan', pendingSession: 'Oturum bekleniyor', openSession: 'Canlı oturumu aç', console: 'Görev konsolu' },
+  office: { navigation: 'Diğer masalar için kaydırın veya ok tuşlarını kullanın', subagent: 'Alt ajan', openTerminal: 'Terminalde aç', openTerminalHint: 'Aynı oturumu Windows Terminal sekmesinde açar (süreç attach değil, oturum devamı)', openTerminalDone: 'Terminal açıldı', openTerminalShell: 'Kabuk açıldı: bu motor oturum devamı desteklemiyor', openBrowserTerminal: 'Tarayıcıda terminal', openBrowserTerminalHint: 'Aynı oturuma tarayıcı içinde gerçek TTY bağlar (xterm + PTY)', pendingSession: 'Oturum bekleniyor', openSession: 'Canlı oturumu aç', console: 'Görev konsolu' },
   acc: { btn: 'Hesaplar', title: 'Hesap Yönetimi' },
   lib: { loading: 'Yükleniyor...', error: 'Kitaplık yüklenirken bir hata oluştu.', empty: 'Henüz bir kitaplık öğesi yok.', openSource: 'Kaynağı Aç', openOriginal: 'Orijinali Aç', close: 'Kapat', prev: 'Önceki', next: 'Sonraki' },
   arc: { title: 'Arşiv', empty: 'Arşivlenmiş sohbet veya oturum yok.' },

@@ -59,5 +59,50 @@
     for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) if (px[y][x] !== null) { ctx.fillStyle = hex(px[y][x]); ctx.fillRect(x, y, 1, 1); }
   }
 
-  root.ObsCup = { COLS: COLS, ROWS: ROWS, pixels: pixels, stateOf: stateOf, draw: draw };
+  var cupFrame = 0;
+  function cupOn() {
+    try { return (root.localStorage ? root.localStorage.getItem('obs-cup') : null) !== '0'; } catch (_e) { return true; }
+  }
+
+  function refreshCupBtn(btn, t) {
+    if (!btn) return;
+    var on = cupOn();
+    var label = t ? t(on ? 'cup.hide' : 'cup.show') : (on ? 'Gizle' : 'Göster');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('off', !on);
+  }
+
+  function cacheInfo(chat, st, ttlMs) {
+    var lastBot = chat && chat.messages ? chat.messages.slice().reverse().find(function (m) { return m.r === 'b'; }) : null;
+    if (!st || st.engine !== 'claude' || !lastBot || lastBot.engine !== 'claude') return null;
+    var ttl = ttlMs || 300000;
+    var now = Date.now();
+    var busy = !!st.running;
+    var state = stateOf(chat.updated, now, ttl, busy);
+    var left = Math.max(0, Math.ceil((chat.updated + ttl - now) / 1000));
+    return { state: state, busy: busy, time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') };
+  }
+
+  function refreshCup(canvas, chat, st, ttlMs, t) {
+    if (!canvas) return;
+    var ci = cupOn() ? cacheInfo(chat, st, ttlMs) : null;
+    if (!ci) { canvas.hidden = true; return; }
+    canvas.hidden = false;
+    draw(canvas, ci.state, cupFrame++);
+    canvas.title = ci.busy || ci.state === 'cold' ? '' : (t ? t('cup.tip', { time: ci.time }) : ('Cache: ' + ci.time));
+  }
+
+  root.ObsCup = {
+    COLS: COLS,
+    ROWS: ROWS,
+    pixels: pixels,
+    stateOf: stateOf,
+    draw: draw,
+    cupOn: cupOn,
+    refreshCupBtn: refreshCupBtn,
+    cacheInfo: cacheInfo,
+    refreshCup: refreshCup
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

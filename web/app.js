@@ -78,274 +78,30 @@
 
   // ---------- İstem Durakları (Prompt Waypoints Minimap) ----------
   function syncPromptWaypoints() {
-    const nav = $('#promptWaypoints');
-    if (!nav) return;
-    if (!chat || !chat.messages) { nav.hidden = true; nav.replaceChildren(); return; }
-
-    const userPrompts = [];
-    chat.messages.forEach((m, i) => {
-      if (m.r === 'u' && m.text) {
-        userPrompts.push({ text: m.text, msgIdx: i });
-      }
-    });
-
-    if (userPrompts.length < 2) {
-      nav.hidden = true;
-      nav.replaceChildren();
-      return;
-    }
-
-    nav.hidden = false;
-    nav.replaceChildren();
-
-    userPrompts.forEach((item, pIdx) => {
-      const btn = el('button', 'p-stop' + (pIdx < 3 ? ' pill' : ''));
-      btn.type = 'button';
-      btn.setAttribute('aria-label', (pIdx + 1) + '. İstem: ' + item.text.slice(0, 30));
-      btn.dataset.pIdx = String(pIdx);
-
-      const mark = el('span', 'p-stop-mark');
-      btn.appendChild(mark);
-
-      const tip = el('span', 'p-stop-tip');
-      const clean = smartTitle(item.text) || item.text.replace(/\s+/g, ' ').trim();
-      const preview = clean.length > 32 ? clean.slice(0, 30) + '…' : clean;
-      tip.textContent = (pIdx + 1) + '. ' + preview;
-      btn.appendChild(tip);
-
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const userElements = $('#thread').querySelectorAll('.msg.user');
-        const targetEl = userElements[pIdx];
-        if (!targetEl) return;
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        targetEl.classList.remove('prompt-highlight');
-        void targetEl.offsetWidth;
-        targetEl.classList.add('prompt-highlight');
-        setTimeout(() => targetEl.classList.remove('prompt-highlight'), 1300);
-
-        nav.querySelectorAll('.p-stop').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-      };
-
-      nav.appendChild(btn);
-    });
-
-    updateActiveWaypoint();
+    ObsWaypoints.syncPromptWaypoints(chat, smartTitle, main());
   }
-
   function updateActiveWaypoint() {
-    const nav = $('#promptWaypoints');
-    if (!nav || nav.hidden) return;
-    const userElements = $('#thread').querySelectorAll('.msg.user');
-    if (!userElements.length) return;
-
-    const m = main();
-    const viewCenter = m.scrollTop + (m.clientHeight / 2);
-    let bestIdx = 0;
-    let minDiff = Infinity;
-
-    userElements.forEach((el, idx) => {
-      const top = el.offsetTop;
-      const diff = Math.abs(top - viewCenter);
-      if (diff < minDiff) {
-        minDiff = diff;
-        bestIdx = idx;
-      }
-    });
-
-    const buttons = nav.querySelectorAll('.p-stop');
-    buttons.forEach((b, idx) => {
-      b.classList.toggle('active', idx === bestIdx);
-    });
+    ObsWaypoints.updateActiveWaypoint(main());
   }
-  async function copyText(text, btn) {
-    try { await navigator.clipboard.writeText(text); } catch {
-      const ta = el('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch { /* yoksay */ } ta.remove();
-    }
-    if (btn) { const old = btn.textContent; btn.textContent = t('common.copied'); setTimeout(() => { btn.textContent = old; }, 1200); }
-  }
-  const renderMd = (box, text) => ObsMd.render(document, box, text, { onCopy: copyText, copyLabel: t('common.copy') });
+  const copyText = (val, btn) => ObsMarkdown.copyText(val, btn);
+  const renderMd = (box, text) => ObsMarkdown.renderMd(box, text, { onCopy: copyText, copyLabel: t('common.copy') });
 
   /** Merge öncesi çakışma ön denetimi: çalışma ağacına dokunmaz. */
   async function checkWorktreeConflicts(task, btn) {
-    const repo = task.leaseWorktree || task.cwd;
-    if (!repo || !task.leaseBranch) return;
-    if (btn) btn.disabled = true;
-    try {
-      const result = await api('/api/lease/conflicts?repo=' + encodeURIComponent(repo) + '&source=' + encodeURIComponent(task.leaseBranch));
-      if (result.clean) window.alert(t('lease.conflictsClean'));
-      else window.alert(t('lease.conflicts') + '\n· ' + (result.conflictFiles || []).join('\n· ') + (result.error ? '\n' + result.error : ''));
-    } catch (err) {
-      window.alert(apiMsg(err));
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+    return ObsWorktreeLease.checkWorktreeConflicts(task, btn, api, apiMsg);
   }
 
   /** İzole worktree dalını test kapısından geçirip ana dala birleştirir; onay kullanıcıdan alınır. */
   async function acceptWorktree(task) {
-    const repo = task.leaseWorktree || task.cwd;
-    if (!repo || !task.leaseBranch) return;
-    const command = window.prompt(t('lease.acceptCommand'), 'npm test');
-    if (!command) return;
-    if (!window.confirm(t('lease.acceptConfirm', { branch: task.leaseBranch }))) return;
-    try {
-      const result = await api('/api/lease/accept', { repoPath: repo, sourceBranch: task.leaseBranch, verificationCommand: command, confirm: true });
-      window.alert(t('lease.accepted', { branch: task.leaseBranch }) + (result.merged ? '' : ' · ' + (result.error || '')));
-    } catch (err) {
-      const info = (err && err.info) || {};
-      const conflicts = Array.isArray(info.conflictFiles) && info.conflictFiles.length
-        ? '\n' + t('lease.conflicts') + '\n· ' + info.conflictFiles.join('\n· ')
-        : '';
-      window.alert(apiMsg(err) + conflicts);
-    }
+    return ObsWorktreeLease.acceptWorktree(task, api, apiMsg);
   }
 
-  function toolKind(name) {
-    const n = String(name || '').toLowerCase();
-    if (['edit', 'write', 'patch', 'multiedit', 'notebookedit'].includes(n)) return 'diff';
-    if (['task', 'tasks', 'subtask'].includes(n)) return 'task';
-    if (['bash', 'powershell', 'exec', 'command_execution', 'terminal'].includes(n)) return 'term';
-    if (['read', 'glob', 'grep', 'dir', 'list'].includes(n)) return 'read';
-    return 'generic';
-  }
-
-  function toolSummary(name, input) {
-    const o = input && typeof input === 'object' ? input : {};
-    const kind = toolKind(name);
-    if (kind === 'term') {
-      const cmd = o.command ?? o.CommandLine ?? o.cmd ?? '';
-      return cmd ? '$ ' + String(cmd).replace(/\s+/g, ' ').slice(0, 140) : name;
-    }
-    if (kind === 'diff') {
-      const fp = o.file_path ?? o.filePath ?? o.path ?? '';
-      return fp ? '📄 ' + String(fp).split(/[\\/]/).pop() : name;
-    }
-    if (kind === 'task') {
-      const title = o.title ?? o.description ?? o.prompt ?? '';
-      return title ? '📋 ' + String(title).slice(0, 100) : name;
-    }
-    const v = o.command ?? o.CommandLine ?? o.cmd ?? o.file_path ?? o.filePath ?? o.path ?? o.pattern ?? o.query ?? Object.values(o).find((x) => typeof x === 'string') ?? '';
-    return String(v).replace(/\s+/g, ' ').slice(0, 140);
-  }
-  /** Bildirimler dilden bağımsız saklanır ({key, params} veya ham metin) ve çizilirken çevrilir */
-  function noticeFor(d) {
-    const kind = d.errorKind;
-    if (kind === 'rate_limit') return d.cooldownMs ? { key: 'err.rate_limit_wait', mins: Math.max(1, Math.round(d.cooldownMs / 60000)) } : { key: 'err.rate_limit' };
-    if (['auth', 'model_unsupported', 'permission', 'spawn_failed'].includes(kind)) return { key: 'err.' + kind };
-    const raw = String(d.error || d.reason || '').split('\n')[0].slice(0, 300);
-    return raw ? { text: raw } : { key: 'notice.failed' };
-  }
-  function noticeText(n) {
-    if (n.key) {
-      const p = { ...(n.params || {}) };
-      if (n.mins) p.wait = n.mins >= 90 ? t('time.hours', { count: Math.round(n.mins / 60) }) : t('time.minutes', { count: n.mins });
-      return t(n.key, p);
-    }
-    return n.text || '';
-  }
-  function metaText(m) {
-    if (typeof m === 'string') return m; // eski kayıtlar
-    if (!m) return '';
-    return [t('meta.sec', { n: m.sec }), m.tin ? t('meta.in', { n: fmtTok(m.tin) }) : '', m.tout ? t('meta.out', { n: fmtTok(m.tout) }) : ''].filter(Boolean).join(' · ');
-  }
-
-  // ---------- sohbet verisi ve geçmiş ----------
-  function smartTitle(raw) {
-    if (!raw) return '';
-    let text = String(raw).trim();
-
-    // 1. Antigravity ve XML sarmalayıcılarını ayıkla
-    const userReqMatch = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i.exec(text);
-    if (userReqMatch) {
-      text = userReqMatch[1].trim();
-    }
-    // XML/HTML etiketlerini (image, metadata, context, instructions vb.) tamamen temizle
-    text = text.replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, ' ')
-               .replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, ' ')
-               .replace(/<\/?[a-zA-Z0-9_\-]+(?:\s+[^>]*)?>/g, ' ')
-               .replace(/\[Image\s*#?\d*\]/gi, ' ')
-               .replace(/media_\d+_[a-f0-9]+\.(?:png|jpg|jpeg|webp)/gi, ' ');
-
-    // 2. Parantez içi görev başlıkları: [GÖREV: Başlık] veya [TASK: Title]
-    const bracketTask = /^\s*\[(?:GÖREV|TASK|INSTRUCTION)\s*:\s*([^\]]+)\]/i.exec(text);
-    if (bracketTask) {
-      text = bracketTask[1].trim();
-    }
-
-    // 3. Ön ekleri ve sarmalayıcı tırnakları temizle
-    text = text.replace(/^["'`#>*_\-\s]+/, '').replace(/["'`\s]+$/, '');
-    text = text.replace(/^\s*(?:görev|task|instruction|prompt)\s*:\s*/i, '');
-    text = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '');
-    text = text.replace(/^echo\s+["']?([^"']+)["']?/i, '$1');
-    text = text.replace(/^["'`#>*_\-\s]+/, '').replace(/["'`\s]+$/, '');
-
-    // 4. URL'leri ve Dosya Yollarını Akıllı Yönet
-    // Linkleri çıkarınca geriye anlamlı metin kalıyor mu?
-    const textWithoutUrls = text.replace(/\[?(?:https?|file):\/\/\/[^\s\])]+\]?/gi, ' ')
-                                .replace(/https?:\/\/[^\s]+/gi, ' ')
-                                .replace(/\(\s*\)/g, ' ')
-                                .replace(/\s+/g, ' ')
-                                .trim();
-
-    // Eğer URL dışında en az 2 kelime veya 8 harf açıklama varsa, açıklamayı kullan!
-    if (textWithoutUrls.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]/g, '').length >= 8) {
-      text = textWithoutUrls;
-    } else if (/^https?:\/\//i.test(text)) {
-      // Sadece URL'den ibaretse: Domain ve path'i temiz göster (asla emoji/ikon eklenmez)
-      try {
-        const u = new URL(text.split(/\s+/)[0]);
-        const domain = u.hostname.replace(/^www\./, '');
-        const pathname = u.pathname.replace(/\/+$/, '');
-        text = (domain + (pathname && pathname !== '/' ? pathname.slice(0, 30) : '')).slice(0, 48);
-      } catch (_uErr) {
-        text = text.slice(0, 48);
-      }
-    }
-
-    // Windows / Unix uzun dosya yollarını basename'e dönüştür: C:\...\file.ts -> file.ts
-    text = text.replace(/[A-Za-z]:\\(?:[^:*?"<>|\r\n]+\\)+([a-zA-Z0-9_\-.]+\.[a-zA-Z0-9]+)/g, '$1');
-    text = text.replace(/(?:\/[a-zA-Z0-9_.\-]+)+\/([a-zA-Z0-9_\-.]+\.[a-zA-Z0-9]+)/g, '$1');
-
-    // 5. Selamlaşma, kibarlık ve dolgu kelimelerini (filler noise) temizle
-    const noisePatterns = [
-      /^(?:lütfen\s+|acaba\s+|bana\s+|merhaba[,!\s]*|selam[,!\s]*|selamlar[,!\s]*|hey[,!\s]*|hi[,!\s]*|hello[,!\s]*)+/i,
-      /^(?:böyle bir video buldum\s+|şöyle bir video buldum\s+|buna bakar mısın\s+|bakar mısın\s+|bişey sorcam\s+|bir şey soracağım\s+|şunu yapar mısın\s+)+/i,
-      /^(?:please\s+|can you\s+|could you\s+|help me\s+|how to\s+)+/i
-    ];
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const pat of noisePatterns) {
-        if (pat.test(text)) {
-          text = text.replace(pat, '').trim();
-          changed = true;
-        }
-      }
-    }
-
-    // 6. Tek satıra indir, çoklu boşlukları erit
-    text = text.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
-    text = text.replace(/^[`#>*_\-\s:;,]+/, '').replace(/[`*_\-\s:;,]+$/, '').trim();
-
-    // 7. Noop veya anlamsız kısa girdiler
-    if (!text || /^noop$/i.test(text)) {
-      return t('history.untitled') || 'Başlıksız oturum';
-    }
-
-    // 8. İlk harfi büyük yap
-    text = text.charAt(0).toLocaleUpperCase('tr-TR') + text.slice(1);
-
-    // 9. Uzunluk sınırlandırması (kelime bölmeden en fazla ~48 karakter)
-    if (text.length > 48) {
-      const cut = text.slice(0, 48);
-      const lastSpace = cut.lastIndexOf(' ');
-      text = (lastSpace > 18 ? cut.slice(0, lastSpace) : cut).trim() + '…';
-    }
-
-    return text || String(raw).slice(0, 48);
-  }
+  const toolKind = (name) => ObsMarkdown.toolKind(name);
+  const toolSummary = (name, input) => ObsMarkdown.toolSummary(name, input);
+  const noticeFor = (d) => ObsMarkdown.noticeFor(d);
+  const noticeText = (n) => ObsMarkdown.noticeText(n);
+  const metaText = (m) => ObsMarkdown.metaText(m);
+  const smartTitle = (raw) => ObsMarkdown.smartTitle(raw);
   function ensureChat(firstText) {
     if (chat) return;
     chat = { id: ObsStore.newId(), title: smartTitle(firstText), created: Date.now(), updated: Date.now(), session: null, project: st.project || null, messages: [] };
@@ -382,195 +138,40 @@
     renderHistory();
   }
   function openProjectDialog(p) {
-    if (document.querySelector('.dlg')) return;
-    const ov = el('div', 'dlg'); const box = el('div', 'dlgbox caps'); box.setAttribute('role', 'dialog');
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = (ev) => { if (ev.key === 'Escape' && document.querySelectorAll('.dlg').length === 1) { ev.stopPropagation(); close(); } };
-
-    if (!p) {
-      // Kaynak klasörleri (Image 2 Mimarisi) - Doğrudan OS klasör seçimi
-      const head = el('p', 'ctitle', t('proj.sourcesTitle'));
-      const list = el('div', 'pcard-list');
-      const paths = (st.cfg.projects || []).map((x) => x.path);
-
-      if (paths.length) {
-        paths.forEach((pt) => {
-          const base = pt.split(/[\\/]/).filter(Boolean).pop() || pt;
-          const card = el('div', 'pcard');
-          const ico = el('span', 'pcard-ico'); ico.innerHTML = ICON.folder;
-          const info = el('div', 'pcard-info');
-          info.append(el('div', 'pcard-title', base), el('div', 'pcard-path', pt));
-          const act = el('span', 'pcard-action', t('proj.addProject'));
-          card.append(ico, info, act);
-          card.onclick = () => {
-            const r = ObsProjects.save({ id: ObsProjects.newId(), name: base, cwd: pt, instructions: '', created: Date.now(), touched: Date.now() });
-            close();
-            if (r) selectProject(r.id);
-          };
-          list.appendChild(card);
-        });
-      } else {
-        list.appendChild(el('div', 'source-empty-hint', t('proj.noSources')));
-      }
-
-      // Kaynak klasörü ekleme kartı: "Bu bilgisayara klasör ekle ˅" + [📁+ Ekle]
-      // Kaynak klasörü ekleme: sadece [📁+ Ekle] düğmesi
-      const scard = el('div', 'source-card');
-      const sbtn = el('button', 'btn-source-add');
-      sbtn.type = 'button';
-      const sico = el('span', 'ico'); sico.innerHTML = ICON.folderPlus;
-      const slbl = el('span', '', t('proj.browse'));
-      sbtn.append(sico, slbl);
-
-      sbtn.onclick = async () => {
-        sbtn.disabled = true;
-        try {
-          const r = await api('/api/folders/browse', {});
-          if (r && r.path) {
-            await refreshConfig();
-            const pName = r.name || r.path.split(/[\\/]/).filter(Boolean).pop() || r.path;
-            const saved = ObsProjects.save({ id: ObsProjects.newId(), name: pName, cwd: r.path, instructions: '', created: Date.now(), touched: Date.now() });
-            close();
-            if (saved) selectProject(saved.id);
-          }
-        } catch (err) {
-          // yerel dialog kapandı
-        } finally {
-          sbtn.disabled = false;
-        }
-      };
-      scard.appendChild(sbtn);
-
-      const cancel = el('button', '', t('rewind.cancel'));
-      cancel.type = 'button';
-      cancel.onclick = close;
-
-      box.append(head, list, scard, cancel);
-      document.addEventListener('keydown', onKey, true);
-      ov.onclick = (ev) => { if (ev.target === ov) close(); };
-      ov.appendChild(box);
-      document.body.appendChild(ov);
-      return;
-    }
-
-    // Mevcut Projeyi Düzenleme (Ad ve Klasör - Talimat Angaryası Yok)
-    const name = el('input', 'addin'); name.type = 'text'; name.maxLength = ObsProjects.NAME_MAX; name.placeholder = t('proj.namePh'); name.value = p.name;
-    const folder = el('select', 'addin'); const paths = st.cfg.projects.map((x) => x.path); const cur = p.cwd || st.cwd;
-    if (cur && !paths.includes(cur)) paths.unshift(cur);
-    paths.forEach((pt) => { const o = el('option', '', pt.split(/[\\/]/).filter(Boolean).pop() || pt); o.value = pt; o.title = pt; o.selected = pt === cur; folder.appendChild(o); });
-    const err = el('p', 'adderr', '');
-    const save = el('button', 'primary', t('proj.save')); save.type = 'button';
-    save.onclick = () => {
-      const r = ObsProjects.save({ id: p.id, name: name.value, cwd: folder.value, instructions: p.instructions || '', created: p.created, touched: Date.now() });
-      if (!r) { err.textContent = t('proj.nameNeeded'); name.focus(); return; }
-      close();
-      if (st.project === r.id && r.cwd) { st.cwd = r.cwd; saveSettings(); refreshControls(); }
-      renderCrumb(); renderHistory();
-    };
-    const cancel = el('button', '', t('rewind.cancel')); cancel.type = 'button'; cancel.onclick = close;
-    const del = el('button', '', t('proj.delete')); del.type = 'button';
-    del.onclick = async () => {
-      const c = await ask(t('proj.deleteAsk'), [t('proj.delete'), t('rewind.cancel')]); if (c !== 0) return;
-      ObsProjects.remove(p.id); if (st.project === p.id) st.project = null; close(); saveSettings(); renderCrumb(); renderHistory();
-    };
-    box.append(el('p', 'ctitle', t('proj.edit')), el('div', 'hgroup', t('proj.namePh')), name, el('div', 'hgroup', t('proj.folder')), folder, err, save, del, cancel);
-    document.addEventListener('keydown', onKey, true);
-    ov.onclick = (ev) => { if (ev.target === ov) close(); };
-    ov.appendChild(box);
-    document.body.appendChild(ov);
-    name.focus();
+    ObsProjectTree.openProjectDialog(p, {
+      st, api, apiMsg, t, el, ICON, ObsProjects, selectProject,
+      refreshConfig, refreshControls, saveSettings, renderCrumb, renderHistory, closeMenus, ask
+    });
   }
 
-  function chatRow(c, nested) {
-    const item = el('div', 'hitem' + (nested ? ' nested' : '') + (chat && chat.id === c.id ? ' on' : ''));
-    const title = c.title || t('history.untitled');
-    const main1 = el('button', 'hmain'); main1.type = 'button'; main1.title = title;
-    const lastBot = [...c.messages].reverse().find((m) => m.r === 'b');
-    const dot = el('span', 'dot'); if (lastBot) dot.style.setProperty('--c', lastBot.color);
-    const titleSpan = el('span', 't', title);
-    main1.append(dot, titleSpan, el('span', 'when', when(c.updated)));
-    main1.onclick = () => loadChat(c.id);
-
-    function startRename(ev) {
-      if (ev) ev.stopPropagation();
-      if (item.classList.contains('renaming')) return;
-      item.classList.add('renaming');
-      const input = el('input', 'htitle-input');
-      input.type = 'text';
-      input.value = c.title || '';
-      input.maxLength = 64;
-      titleSpan.replaceWith(input);
-      input.focus();
-      input.select();
-
-      let done = false;
-      const finish = (save) => {
-        if (done) return;
-        done = true;
-        const val = input.value.trim();
-        if (save && val && val !== c.title) {
-          c.title = val;
-          if (chat && chat.id === c.id) chat.title = val;
-          ObsStore.save(c);
-        }
-        renderHistory();
-      };
-      input.onkeydown = (ke) => {
-        if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
-        else if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
-      };
-      input.onblur = () => finish(true);
-    }
-
-    titleSpan.ondblclick = (ev) => { ev.stopPropagation(); startRename(ev); };
-
-    const ren = el('button', 'ren'); ren.type = 'button'; ren.setAttribute('aria-label', t('history.rename')); ren.title = t('history.rename'); ren.innerHTML = ICON.pen;
-    ren.onclick = (ev) => { ev.stopPropagation(); startRename(ev); };
-
-    const isArc = ObsStore.isArchived ? ObsStore.isArchived(c) : false;
-    const arc = el('button', 'arc'); arc.type = 'button';
-    const arcLabel = I18N.language === 'tr' ? (isArc ? 'Arşivden çıkar' : 'Arşivle') : (isArc ? 'Unarchive' : 'Archive');
-    arc.setAttribute('aria-label', arcLabel); arc.title = arcLabel; arc.innerHTML = isArc ? ICON.unarchive : ICON.archive;
-    arc.onclick = (ev) => {
-      ev.stopPropagation();
-      if (ObsStore.setArchived) ObsStore.setArchived(c.id, !isArc);
-      renderHistory();
-      refreshArchiveView();
-    };
-
-    const del = el('button', 'del'); del.type = 'button'; del.setAttribute('aria-label', t('history.delete')); del.title = t('history.delete'); del.innerHTML = ICON.x;
-    del.onclick = (ev) => { ev.stopPropagation(); ObsStore.remove(c.id); if (chat && chat.id === c.id) newChat(); else renderHistory(); refreshArchiveView(); };
-
-    item.append(main1, ren, arc, del);
-    return item;
-  }
+  const chatHistoryCtx = () => ({
+    getCurrentChat: () => chat,
+    setCurrentChat: (c) => { chat = c; },
+    getTermSessions: () => termSessions,
+    loadChat,
+    loadTermSession,
+    newChat,
+    renderHistory,
+    setOfficeView,
+    setLibraryActive: (v) => { libraryActive = v; },
+    setArchiveActive: (v) => { archiveActive = v; },
+    isArchiveActive: () => archiveActive,
+    clearThread,
+    closeNavOnMobile,
+    when,
+    engineById,
+    ICON,
+    I18N,
+    st
+  });
+  function chatRow(c, nested) { return ObsChatHistory.chatRow(c, nested, chatHistoryCtx()); }
   let libraryActive = false;
   let archiveActive = false;
   let libraryItems = [];
-  function termArcSet() {
-    try { return new Set(JSON.parse(lsGet('obs-term-arc') || '[]')); } catch { return new Set(); }
-  }
-  function saveTermArc(set) {
-    lsSet('obs-term-arc', JSON.stringify([...set]));
-  }
-  function isTermArchived(s, now = Date.now(), manualSet = termArcSet()) {
-    if (manualSet.has(s.id)) return true;
-    if (manualSet.has('!' + s.id)) return false;
-    if (s.running) return false;
-    const ts = Number(s.end || s.start || 0);
-    return ts > 0 && (now - ts > (ObsStore.ARCHIVE_MS || 30 * 86400 * 1000));
-  }
-  function toggleTermArchived(id) {
-    const set = termArcSet();
-    const s = termSessions.find((x) => x.id === id);
-    const cur = s ? isTermArchived(s, Date.now(), set) : set.has(id);
-    set.delete(id); set.delete('!' + id);
-    if (!cur) set.add(id);
-    else set.add('!' + id);
-    saveTermArc(set);
-    renderHistory();
-    refreshArchiveView();
-  }
+  const termArcSet = () => ObsChatHistory.termArcSet();
+  const saveTermArc = (set) => ObsChatHistory.saveTermArc(set);
+  const isTermArchived = (s, now, set) => ObsChatHistory.isTermArchived(s, now, set);
+  function toggleTermArchived(id) { return ObsChatHistory.toggleTermArchived(id, chatHistoryCtx()); }
   async function openLibraryView() {
     if (st.running) { $('#foot').textContent = t('foot.busy'); return; }
     setOfficeView(false);
@@ -721,39 +322,9 @@
     }
   }
   // Arşiv görünümü: Kitaplık gibi ana panelde açılır (açılır-kapanır menü değil)
-  function openArchiveView() {
-    if (st.running) { $('#foot').textContent = t('foot.busy'); return; }
-    setOfficeView(false);
-    libraryActive = false;
-    archiveActive = true;
-    chat = null;
-    clearThread();
-    $('#empty').hidden = true;
-    const wrap = el('div', 'lib-wrap');
-    const head = el('div', 'lib-head');
-    head.appendChild(el('h2', 'lib-title', t('arc.title')));
-    wrap.appendChild(head);
-    const list = el('div', 'arc-list');
-    wrap.appendChild(list);
-    $('#thread').appendChild(wrap);
-    renderHistory();
-    closeNavOnMobile();
-    renderArchiveList(list);
-  }
-  function renderArchiveList(list) {
-    if (!list) list = $('#thread .arc-list');
-    if (!list) return;
-    list.replaceChildren();
-    const nowTs = Date.now();
-    const chats = ObsStore.list().filter((c) => ObsStore.isArchived(c, nowTs));
-    const terms = termGroups(ObsStore.list()).archived;
-    if (!chats.length && !terms.length) { list.appendChild(el('div', 'hud-muted', t('arc.empty'))); return; }
-    chats.forEach((c) => list.appendChild(chatRow(c, false)));
-    terms.forEach((s) => list.appendChild(termRow(s, true)));
-  }
-  function refreshArchiveView() {
-    if (archiveActive) renderArchiveList($('#thread .arc-list'));
-  }
+  function openArchiveView() { return ObsChatHistory.openArchiveView(chatHistoryCtx()); }
+  function renderArchiveList(list) { return ObsChatHistory.renderArchiveList(list, chatHistoryCtx()); }
+  function refreshArchiveView() { return ObsChatHistory.refreshArchiveView(chatHistoryCtx()); }
   // ---------- WhatsApp Tarzı Direkt Ajan Seçimi (Agent Roster & 1-on-1 DM) ----------
   const SPECIALIST_ROSTER = [
     {
@@ -905,53 +476,9 @@
   let termTimer = 0;
   function scheduleTermRefresh() { if (!termTimer) termTimer = setTimeout(() => { termTimer = 0; refreshTermSessions(); }, 3000); }
 
-  function termRow(s, isArc = false) {
-    const item = el('div', 'hitem' + (chat && chat.termId === s.id ? ' on' : ''));
-    const b = el('button', 'hmain'); b.type = 'button'; b.title = s.title;
-    const dot = el('span', 'dot' + (s.running ? ' live' : '')); const e = engineById(s.agent); dot.style.setProperty('--c', e ? e.color : 'var(--faint)');
-    b.append(dot, el('span', 't', smartTitle(s.title) || t('history.untitled')));
-    if (s.subsRunning > 0) {
-      const bd = el('span', 'subbadge live', ObsSubagents.text('live', I18N.language, { n: s.subsRunning }));
-      bd.title = ObsSubagents.text('live', I18N.language, { n: s.subsRunning });
-      b.appendChild(bd);
-    }
-    b.appendChild(el('span', 'when', s.running ? t('term.live') : when(s.end)));
-    b.onclick = () => loadTermSession(s);
-
-    const arc = el('button', 'arc'); arc.type = 'button';
-    const arcLabel = I18N.language === 'tr' ? (isArc ? 'Arşivden çıkar' : 'Arşivle') : (isArc ? 'Unarchive' : 'Archive');
-    arc.setAttribute('aria-label', arcLabel); arc.title = arcLabel; arc.innerHTML = isArc ? ICON.unarchive : ICON.archive;
-    arc.onclick = (ev) => {
-      ev.stopPropagation();
-      toggleTermArchived(s.id);
-    };
-    item.append(b, arc);
-    return item;
-  }
-
-  function termGroups(localChats) {
-    const known = new Set(localChats.map((c) => c.session && c.session.id).filter(Boolean));
-    const all = termSessions.filter((s) => !known.has(s.id));
-    const manualSet = termArcSet();
-    const nowTs = Date.now();
-    return {
-      active: all.filter((s) => !isTermArchived(s, nowTs, manualSet)),
-      archived: all.filter((s) => isTermArchived(s, nowTs, manualSet))
-    };
-  }
-
-  function renderTermActive(box, active) {
-    if (!active.length) return;
-    const only = lsGet('obs-term-live') === '1';
-    const list = only ? active.filter((s) => s.running) : active;
-    if (list.length) {
-      const head = el('div', 'hgroup phead'); head.appendChild(el('span', '', t('term.title')));
-      const flt = el('button', 'tfilter' + (only ? ' on' : ''), t('term.liveOnly')); flt.type = 'button'; flt.setAttribute('aria-pressed', String(only));
-      flt.onclick = () => { lsSet('obs-term-live', only ? '0' : '1'); renderHistory(); };
-      head.appendChild(flt); box.appendChild(head);
-      list.slice(0, 30).forEach((s) => box.appendChild(termRow(s, false)));
-    }
-  }
+  function termRow(s, isArc = false) { return ObsChatHistory.termRow(s, isArc, chatHistoryCtx()); }
+  function termGroups(localChats) { return ObsChatHistory.termGroups(localChats, termSessions); }
+  function renderTermActive(box, active) { return ObsChatHistory.renderTermActive(box, active, chatHistoryCtx()); }
   const termMessages = (data) => {
     const msgs = ObsSessions.toChat(data, { toolKind, toolSummary, color: (a) => { const e = engineById(a); return e ? e.color : '#888'; } });
     ObsSubagents.attach(msgs, data.subs || [], Date.now()); // alt ajanlar Task/Agent araç satırlarının altına bağlanır
@@ -1188,243 +715,12 @@
     return `⚡ Araç: ${prettyName.slice(0, 40)}`;
   }
 
-  function shortAgentName(def) {
-    return String(def.name || def.id || 'Ajan').replace(/ Code$/, '').replace(/ CLI$/, '');
-  }
-  function agentDefFor(agentId) {
-    const actor = office && office.state.actors[agentId];
-    if (actor) {
-      const provider = agentDefFor(actor.providerId);
-      return { ...provider, id: actor.id, actor, name: provider.name + ' #' + actor.id.slice(6),
-        role: (actor.parentTaskId ? t('office.subagent') + ' · ' : '') + (actor.sessionId || t('office.pendingSession')) };
-    }
-    const id = String(agentId || '').toLowerCase();
-    return DRAWER_AGENTS.find((d) => d.id === id || (d.aliases || []).includes(id)) ||
-      { id: id || '?', dot: '⚪', color: '#8b949e', name: agentId || 'Ajan', role: '', aliases: [id] };
-  }
-  const agentAliases = (def) => [def.id].concat(def.aliases || []);
-  function agentById(id) { return DRAWER_AGENTS.find((d) => d.id === id) || null; }
+  function shortAgentName(def) { return ObsHudViews.shortAgentName(def); }
+  function agentDefFor(agentId) { return ObsHudViews.agentDefFor(agentId); }
+  const agentAliases = (def) => ObsHudViews.agentAliases(def);
+  function agentById(id) { return ObsHudViews.agentById(id); }
 
-  function toMs(v) {
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    return n < 1e12 ? Math.round(n * 1000) : n;
-  }
-  function toTools(raw) {
-    let rows = raw;
-    if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = []; } }
-    if (!Array.isArray(rows)) return [];
-    return rows.map((x, i) => {
-      let input = x && x.input;
-      if (typeof input === 'string') { try { input = JSON.parse(input); } catch { input = { text: input }; } }
-      if (!input || typeof input !== 'object') input = {};
-      return {
-        id: String((x && (x.id ?? x.toolUseId ?? x.tool_use_id)) ?? i),
-        name: String((x && (x.name ?? x.tool)) || 'tool'),
-        input,
-        at: toMs(x && (x.timestamp ?? x.at)),
-        output: String((x && (x.output ?? x.result)) || '')
-      };
-    }).filter((x) => x.name);
-  }
-  function normTask(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const cached = taskNormCache.get(raw);
-    if (cached) return cached;
-    const usage = raw.usage && typeof raw.usage === 'object' ? raw.usage : {};
-    const start = toMs(raw.startTime ?? raw.start_time ?? raw.start);
-    const end = toMs(raw.endTime ?? raw.end_time ?? raw.end);
-    const task = {
-      id: String(raw.taskId ?? raw.task_id ?? raw.id ?? ''),
-      sessionId: String(raw.sessionId ?? raw.session_id ?? ''),
-      agent: String(raw.agent || '').toLowerCase(),
-      status: String(raw.status || 'unknown').toLowerCase(),
-      prompt: String(raw.prompt || ''),
-      model: String(raw.model || ''),
-      cwd: String(raw.cwd ?? raw.workingDir ?? raw.working_dir ?? ''),
-      leaseId: String(raw.lease_id ?? raw.leaseId ?? ''),
-      leaseBranch: String(raw.lease_branch ?? raw.leaseBranch ?? ''),
-      leaseWorktree: String(raw.lease_worktree ?? raw.leaseWorktree ?? ''),
-      start,
-      end,
-      duration: Number(raw.durationMs ?? raw.duration_ms ?? 0) || (end && start ? end - start : 0),
-      tools: toTools(raw.toolsUsed ?? raw.tools ?? raw.tools_json ?? raw.toolsJson),
-      assistantText: String(raw.assistantText ?? raw.assistant_text ?? ''),
-      tokensIn: Number(usage.inputTokens ?? usage.input_tokens ?? raw.input_tokens ?? 0) || 0,
-      tokensOut: Number(usage.outputTokens ?? usage.output_tokens ?? raw.output_tokens ?? 0) || 0,
-      error: String(raw.error || '')
-    };
-    taskNormCache.set(raw, task);
-    return task;
-  }
-  function hudTaskList() {
-    return serverTasks.map(normTask).filter(Boolean).sort((a, b) => {
-      const ra = HUD_STATUS_RANK[a.status] ?? 2, rb = HUD_STATUS_RANK[b.status] ?? 2;
-      return ra !== rb ? ra - rb : b.start - a.start;
-    });
-  }
-  /** Sunucu görevleri değişmedikçe pahalı taramaları (görev + dosya hareketi) yeniden yapmaz. */
-  function hudData() {
-    if (hudDataCache.at === serverTasksLastFetch) return hudDataCache;
-    const tasks = hudTaskList();
-    hudDataCache.at = serverTasksLastFetch;
-    hudDataCache.tasks = tasks;
-    hudDataCache.moves = collectFileMoves(tasks);
-    return hudDataCache;
-  }
-
-  function clipText(text, max) {
-    const s = String(text || '');
-    return s.length > max ? s.slice(0, Math.max(0, max - 1)) + '…' : s;
-  }
-  function firstLine(text, max) {
-    return clipText(String(text || '').split(/\r?\n/).find((l) => l.trim()) || '', max || 160);
-  }
-  function splitPath(full) {
-    const parts = String(full || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
-    const name = parts.pop() || String(full || '');
-    return { name, dir: parts.join(' / ') };
-  }
-  function dirOf(full) {
-    const s = String(full || '');
-    const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
-    return i > 2 ? s.slice(0, i) : '';
-  }
-  function hudClock(ts) {
-    const d = new Date(Number(ts) || Date.now());
-    const now = new Date();
-    const same = d.toDateString() === now.toDateString();
-    const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    return same ? time : d.toLocaleDateString(locale(), { day: '2-digit', month: 'short' }) + ' ' + time.slice(0, 5);
-  }
-  function hudWhen(ts) {
-    if (!ts) return '—';
-    return when(ts);
-  }
-  function prettyJson(value) {
-    try { return clipText(JSON.stringify(value, null, 2), 2400); } catch { return clipText(String(value), 2400); }
-  }
-
-  function filePathsOf(tool) {
-    const inp = tool && tool.input && typeof tool.input === 'object' ? tool.input : {};
-    const out = [];
-    const push = (v) => {
-      if (typeof v !== 'string') return;
-      const s = v.trim();
-      if (!s || out.includes(s)) return;
-      if (/^(https?|data):/i.test(s)) return;
-      out.push(s);
-    };
-    ['file_path', 'filePath', 'path', 'Path', 'file', 'filename', 'target_file', 'target', 'absolute_path', 'notebook_path', 'uri'].forEach((k) => push(inp[k]));
-    if (inp.file && typeof inp.file === 'object') { push(inp.file.path); push(inp.file.file_path); }
-    ['files', 'edits', 'patches'].forEach((k) => {
-      if (!Array.isArray(inp[k])) return;
-      inp[k].forEach((x) => {
-        if (typeof x === 'string') push(x);
-        else if (x && typeof x === 'object') { push(x.path); push(x.file_path); push(x.filePath); }
-      });
-    });
-    const text = String(inp.patch || inp.diff || '');
-    if (text) {
-      const re = /^\+\+\+\s+(?:b\/)?(.+)$/gm;
-      let m;
-      while ((m = re.exec(text))) {
-        const p = m[1].trim();
-        if (p && p !== '/dev/null') push(p.replace(/^b\//, ''));
-      }
-    }
-    return out;
-  }
-  function fileActionOf(tool) {
-    const n = String((tool && tool.name) || '').toLowerCase();
-    if (/write|edit|patch|apply|create|replace|delete|move|mkdir|notebookedit|multiedit|str_replace/.test(n)) return 'write';
-    if (/read|cat|view|grep|glob|search|find|list|open|lookup|fetch/.test(n)) return 'read';
-    const inp = (tool && tool.input) || {};
-    if ('old_string' in inp || 'new_string' in inp || 'content' in inp || 'edits' in inp) return 'write';
-    return 'read';
-  }
-  function collectFileMoves(tasks) {
-    const map = new Map();
-    (tasks || []).forEach((task) => {
-      const def = agentDefFor(task.agent);
-      task.tools.forEach((tool) => {
-        const at = tool.at || task.start;
-        const action = fileActionOf(tool);
-        filePathsOf(tool).forEach((p) => {
-          const key = action + '\u0000' + p;
-          const prev = map.get(key);
-          if (prev) {
-            prev.count += 1;
-            if (at >= prev.at) { prev.at = at; prev.task = task; prev.agent = def; }
-          } else {
-            map.set(key, { path: p, action, at, task, agent: def, count: 1 });
-          }
-        });
-      });
-    });
-    return [...map.values()].sort((a, b) => b.at - a.at);
-  }
-  function taskCwd(task) {
-    if (!task) return '';
-    const cached = taskCwdCache.get(task);
-    if (cached !== undefined) return cached;
-    let found = task.cwd || '';
-    if (!found) {
-      for (let i = task.tools.length - 1; i >= 0; i--) {
-        const paths = filePathsOf(task.tools[i]);
-        if (paths.length && /[\\/]/.test(paths[0])) { found = dirOf(paths[0]); break; }
-      }
-    }
-    if (!found) {
-      const now = Date.now();
-      if (now - hudChatsAt > 3000) {
-        hudChatsAt = now;
-        try { hudChats = ObsStore.list(); } catch { hudChats = []; }
-      }
-      for (const c of hudChats) {
-        if (task.sessionId && c.session && String(c.session.id) === task.sessionId && c.session.cwd) { found = c.session.cwd; break; }
-        for (const m of (c.messages || [])) {
-          if (!m.cwd) continue;
-          if (m.taskId && String(m.taskId) === task.id) { found = m.cwd; break; }
-        }
-        if (found) break;
-      }
-    }
-    if (!found) {
-      const e = st.cfg && engineById(st.engine);
-      if (e && agentAliases(agentDefFor(e.id)).includes(task.agent) && st.cwd) found = st.cwd;
-    }
-    taskCwdCache.set(task, found);
-    return found;
-  }
-  function agentSnapshot(def) {
-    const aliases = agentAliases(def);
-    const tasks = hudData().tasks.filter((t) => def.actor ? def.actor.taskIds.has(t.id) : aliases.includes(t.agent));
-    const ordered = [...tasks].sort((a, b) => b.start - a.start);
-    const active = tasks.find((t) => t.status === 'running' || t.status === 'pending') || null;
-    const last = active || ordered[0] || null;
-    const lastTool = last && last.tools.length ? last.tools[last.tools.length - 1] : null;
-    let status = 'idle'; let statusText = 'Boşta';
-    if (active) { status = active.status === 'running' ? 'active' : 'queued'; statusText = active.status === 'running' ? 'Çalışıyor' : 'Sırada'; }
-    else if (last && last.status === 'failed') { status = 'failed'; statusText = 'Hatalı'; }
-    else if (last && last.status === 'cancelled') { status = 'idle'; statusText = 'İptal'; }
-    else if (last && last.status === 'completed') { status = 'idle'; statusText = 'Hazır'; }
-    const action = lastTool ? humanizeTool(lastTool.name, lastTool.input) : (last && last.prompt ? smartTitle(last.prompt) : 'Henüz kayıt yok');
-    return {
-      def, tasks, ordered, active, last, lastTool, status, statusText, action,
-      cwd: taskCwd(last),
-      tin: tasks.reduce((n, t) => n + t.tokensIn, 0),
-      tout: tasks.reduce((n, t) => n + t.tokensOut, 0),
-      updated: active ? Date.now() : last ? (last.end || last.start) : 0
-    };
-  }
-  function ensureHudAgent() {
-    const sim = officeSim();
-    if (sim && sim.state.actors[currentHudAgent]) return currentHudAgent;
-    currentHudAgent = sim ? (sim.state.order.find((id) => !['idle', 'done', 'failed'].includes(sim.state.actors[id].mode)) || sim.state.order[0] || '') : '';
-    currentHudTask = '';
-    return currentHudAgent;
-  }
+  function ensureHudAgent() { return ObsHudViews.ensureHudAgent(); }
   function focusHudAgent(id, taskId = '') {
     const sim = officeSim();
     if (!sim || !sim.state.actors[id]) return;
@@ -1445,687 +741,45 @@
   function switchHudTab(tab) {
     currentHudTab = HUD_PANELS[tab] ? tab : 'stream';
     lsSet('obs-hud-tab', currentHudTab);
+    ObsHudViews.switchHudTab(tab);
     if (officeActive) renderDrawer();
   }
   function initHud() {
-    document.querySelectorAll('#hudTabs .hud-tab').forEach((b) => { b.onclick = () => switchHudTab(b.dataset.hudTab); });
-    const saved = lsGet('obs-hud-tab');
-    if (saved && HUD_PANELS[saved]) currentHudTab = saved;
-    syncHudTabs();
+    ObsHudViews.initHud();
   }
   function syncHudTabs() {
-    document.querySelectorAll('#hudTabs .hud-tab').forEach((b) => {
-      const on = b.dataset.hudTab === currentHudTab;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    Object.keys(HUD_PANELS).forEach((k) => {
-      const p = $(HUD_PANELS[k]);
-      if (!p) return;
-      const on = k === currentHudTab;
-      p.hidden = !on;
-      p.classList.toggle('active', on);
-    });
-  }
-
-  // ---------- olay / kanca akışı ----------
-  function eventHookOf(type) {
-    const map = {
-      'task.started': 'TaskStarted', 'turn.started': 'TurnStarted',
-      'tool.invoked': 'PreToolUse', 'tool.completed': 'PostToolUse',
-      'tool.blocked': 'ToolBlocked', 'permission.requested': 'PermissionRequest',
-      'permission.resolved': 'PermissionResolved', 'task.completed': 'TaskCompleted',
-      'task.failed': 'TaskFailed', 'task.cancelled': 'TaskCancelled'
-    };
-    return map[type] || type || 'Event';
-  }
-  function eventToneOf(type, data) {
-    if (type === 'task.failed' || type === 'tool.blocked') return 'err';
-    if (type === 'tool.completed') return (data && (data.isError || data.error || (data.exitCode !== undefined && Number(data.exitCode) !== 0))) ? 'err' : 'post';
-    if (type === 'permission.requested') return 'ask';
-    if (type === 'permission.resolved') {
-      const denied = data && (data.allowed === false || data.approved === false || /deny|denied|reject|block/i.test(String(data.decision || data.outcome || '')));
-      return denied ? 'warn' : 'ok';
-    }
-    if (type === 'task.completed') return 'ok';
-    if (type === 'task.cancelled') return 'warn';
-    if (type === 'tool.invoked') return 'pre';
-    return 'start';
-  }
-  function normalizeHudEvent(raw) {
-    if (!raw || !raw.type) return null;
-    const type = String(raw.type);
-    if (type === 'message.delta' || type === 'usage.updated') return null;
-    const data = raw.data && typeof raw.data === 'object' ? raw.data : {};
-    const agent = String(raw.agent || '').toLowerCase();
-    const taskId = String(raw.taskId || '');
-    const ts = toMs(raw.timestamp) || Date.now();
-    let summary = ''; let meta = '';
-    if (type === 'tool.invoked') {
-      const name = data.name || data.tool || 'Araç';
-      summary = humanizeTool(name, data.input);
-      meta = [name, filePathsOf({ name, input: data.input || {} }).map((p) => splitPath(p).name)[0] || ''].filter(Boolean).join(' · ');
-    } else if (type === 'tool.completed') {
-      const name = data.name || 'Araç';
-      const bad = data.isError || data.error || (data.exitCode !== undefined && Number(data.exitCode) !== 0);
-      summary = bad ? 'Araç hatası: ' + name : name + ' tamamlandı';
-      meta = firstLine(data.output || data.result || data.error || '', 120);
-    } else if (type === 'tool.blocked') {
-      summary = data.name ? data.name + ' engellendi' : 'Araç engellendi';
-      meta = firstLine(data.reason || data.error || '', 120);
-    } else if (type === 'task.started') {
-      summary = smartTitle(data.prompt || '') || 'Görev başladı';
-      meta = [data.model ? String(data.model) : '', data.cwd ? String(data.cwd) : ''].filter(Boolean).join(' · ');
-    } else if (type === 'task.completed') {
-      summary = 'Görev tamamlandı';
-      meta = firstLine(data.result || '', 140) || (data.exitCode !== undefined ? 'Çıkış kodu: ' + data.exitCode : '');
-    } else if (type === 'task.failed') {
-      summary = 'Görev başarısız';
-      meta = firstLine(data.error || data.reason || '', 160);
-    } else if (type === 'task.cancelled') {
-      summary = 'Görev iptal edildi';
-      meta = firstLine(data.reason || '', 120);
-    } else if (type === 'permission.requested') {
-      summary = humanizeTool(data.tool || 'Onay', data.input) || 'Onay isteniyor';
-      meta = firstLine(data.summary || data.command || data.description || '', 120) || 'Onay bekliyor';
-    } else if (type === 'permission.resolved') {
-      const approved = !(data.allowed === false || data.approved === false || /deny|denied|reject|block/i.test(String(data.decision || data.outcome || '')));
-      summary = approved ? 'Onay verildi' : 'Onay reddedildi';
-      meta = data.tool ? String(data.tool) : '';
-    } else if (type === 'turn.started') {
-      summary = 'Yeni tur başladı'; meta = data.model ? String(data.model) : '';
-    } else {
-      summary = type; meta = '';
-    }
-    const key = raw.id ? String(raw.id) : [taskId, type, ts, agent, summary].join('|');
-    return { key, id: raw.id ? String(raw.id) : '', taskId, agent, type, ts, hook: eventHookOf(type), tone: eventToneOf(type, data), summary, meta, data };
+    ObsHudViews.syncHudTabs();
   }
   function pushHudEvent(raw) {
-    const ev = normalizeHudEvent(raw);
-    if (!ev || hudSeen.has(ev.key)) return;
-    hudSeen.add(ev.key);
-    hudEvents.unshift(ev);
-    if (hudEvents.length > 260) hudEvents.length = 260;
-  }
-  function synthesizeHudEvents() {
-    const rows = [];
-    hudTaskList().slice(0, 40).forEach((task) => {
-      rows.push({ id: 'syn:start:' + task.id, taskId: task.id, agent: task.agent, type: 'task.started', timestamp: task.start, data: { prompt: task.prompt, model: task.model } });
-      task.tools.forEach((tool, i) => rows.push({ id: 'syn:tool:' + task.id + ':' + i, taskId: task.id, agent: task.agent, type: 'tool.invoked', timestamp: tool.at || task.start, data: { name: tool.name, input: tool.input } }));
-      if (task.status === 'completed') rows.push({ id: 'syn:end:' + task.id, taskId: task.id, agent: task.agent, type: 'task.completed', timestamp: task.end || task.start, data: {} });
-      else if (task.status === 'failed') rows.push({ id: 'syn:err:' + task.id, taskId: task.id, agent: task.agent, type: 'task.failed', timestamp: task.end || task.start, data: { error: task.error } });
-      else if (task.status === 'cancelled') rows.push({ id: 'syn:cancel:' + task.id, taskId: task.id, agent: task.agent, type: 'task.cancelled', timestamp: task.end || task.start, data: {} });
-    });
-    rows.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).forEach(pushHudEvent);
+    ObsHudViews.pushHudEvent(raw);
+    const ev = ObsHudViews.normalizeHudEvent ? ObsHudViews.normalizeHudEvent(raw) : raw;
+    if (ev) {
+      hudEvents.unshift(ev);
+      if (hudEvents.length > 260) hudEvents.length = 260;
+    }
   }
   async function hydrateHudEvents(force) {
-    const now = Date.now();
-    if (hudHistoryLoading || (!force && now - hudHistoryAt < 15000)) return;
-    hudHistoryLoading = true;
-    try {
-      let last = 0;
-      const h = await fetch('/health');
-      if (h.ok) {
-        try { const j = await h.json(); last = Number(j.lastSeq) || 0; } catch { /* gövde yok */ }
-        const since = Math.max(0, last - 700);
-        const res = await fetch('/events?since=' + since);
-        if (res.ok) {
-          const rows = await res.json();
-          if (Array.isArray(rows) && rows.length) {
-            hudEvents = hudEvents.filter((e) => !e.key.startsWith('syn:'));
-            rows.slice(-500).forEach(pushHudEvent);
-            const sim = officeSim();
-            if (sim) rows.forEach((ev) => { if (sim.state.registry.tasks.has(ev.taskId)) sim.feed(ev); });
-          }
-        }
-      }
-      if (!hudEvents.length) synthesizeHudEvents();
-      hudHistoryAt = Date.now();
-    } catch { /* çevrimdışı: canlı SSE akışı yeterli */ }
-    finally { hudHistoryLoading = false; }
+    await ObsHudViews.hydrateHudEvents(force);
     if (officeActive) renderDrawer();
   }
-  function ensureTaskDetail(taskId, live) {
-    if (!taskId) return null;
-    const now = Date.now();
-    const cached = hudTaskCache.get(taskId);
-    if (cached && (cached.loading || (!live && !cached.error) || now - cached.at < 4000)) return cached;
-    const entry = { loading: true, at: now, events: cached ? cached.events : [], error: false };
-    hudTaskCache.set(taskId, entry);
-    fetch('/tasks/' + encodeURIComponent(taskId))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!j) throw new Error('task detail');
-        hudTaskCache.set(taskId, { loading: false, at: Date.now(), events: Array.isArray(j.events) ? j.events : [], error: false });
-        if (officeActive) scheduleDrawer();
-      })
-      .catch(() => {
-        hudTaskCache.set(taskId, { loading: false, at: Date.now(), events: cached ? cached.events : [], error: true });
-        if (officeActive) scheduleDrawer();
-      });
-    return entry;
-  }
-  function toolResult(task, tool) {
-    if (!task || !tool) return { output: '', error: false, waiting: false };
-    const detail = hudTaskCache.get(task.id);
-    const raw = (detail && detail.events) ? detail.events : [];
-    const comps = raw.filter((e) => e && e.type === 'tool.completed');
-    let hit = null;
-    if (tool.id) hit = comps.find((e) => e.data && String(e.data.toolUseId ?? e.data.id ?? '') === String(tool.id)) || null;
-    if (!hit && tool.at) hit = comps.find((e) => toMs(e.timestamp) >= tool.at) || null;
-    if (!hit && tool.name) {
-      for (let i = comps.length - 1; i >= 0; i--) {
-        if (String((comps[i].data || {}).name || '').toLowerCase() === tool.name.toLowerCase()) { hit = comps[i]; break; }
-      }
-    }
-    if (!hit && tool.id) {
-      hit = hudEvents.find((e) => e.type === 'tool.completed' && e.taskId === task.id &&
-        String((e.data || {}).toolUseId ?? (e.data || {}).id ?? '') === String(tool.id)) || null;
-    }
-    if (!hit && tool.name) {
-      hit = hudEvents.find((e) => e.type === 'tool.completed' && e.taskId === task.id &&
-        String((e.data || {}).name || '').toLowerCase() === tool.name.toLowerCase()) || null;
-    }
-    const d = (hit && hit.data) ? hit.data : {};
-    const output = String(d.output ?? d.result ?? tool.output ?? '');
-    return {
-      output,
-      error: !!(d.isError || d.error || (d.exitCode !== undefined && Number(d.exitCode) !== 0)),
-      waiting: task.status === 'running' && !hit && !output
-    };
-  }
-
-  // ---------- HUD çizimi ----------
-  function hudEmpty(icon, title, desc) {
-    const box = el('div', 'hud-empty');
-    box.append(el('div', 'hud-empty-ico', icon), el('div', 'hud-empty-title', title), el('div', 'hud-empty-desc', desc));
-    return box;
-  }
-  function statusChip(status) {
-    const map = {
-      running: ['running', 'Çalışıyor'], pending: ['queued', 'Sırada'], completed: ['ok', 'Tamamlandı'],
-      failed: ['err', 'Hatalı'], cancelled: ['warn', 'İptal'], unknown: ['idle', 'Bilinmiyor']
-    };
-    const m = map[status] || map.unknown;
-    return el('span', 'hud-chip ' + m[0], m[1]);
-  }
-  function updateHudTabCounts() {
-    const data = hudData();
-    const running = data.tasks.filter((x) => x.status === 'running' || x.status === 'pending').length;
-    const stream = $('#tabStreamCount'); if (stream) stream.textContent = hudEvents.length ? String(Math.min(hudEvents.length, 999)) : '';
-    const files = $('#tabFilesCount'); if (files) files.textContent = data.moves.length ? String(data.moves.length) : '';
-    const tasks = $('#tabTasksCount'); if (tasks) tasks.textContent = data.tasks.length ? (running ? running + '/' + data.tasks.length : String(data.tasks.length)) : '';
-    const autoBadge = $('#tabAutoCount'); if (autoBadge && autoData) autoBadge.textContent = `${autoData.completedCount}/${autoData.total}`;
-    const schedTasks = (window.ObsHudSchedule && window.ObsHudSchedule.getTasksData()) || scheduleTasksData || [];
-    const schedBadge = $('#tabScheduleCount'); if (schedBadge) schedBadge.textContent = schedTasks.length ? String(schedTasks.length) : '';
-  }
-  function renderAgentPills() {
-    const box = $('#agentPills'); if (!box) return;
-    const sim = officeSim();
-    const rows = (sim ? sim.state.order : []).map((id) => { const def = agentDefFor(id); return { def, snap: agentSnapshot(def) }; });
-    const sig = rows.map((r) => [r.def.id, r.snap.status, r.snap.statusText, r.snap.action, r.snap.cwd].join('~')).join('|') + '#' + currentHudAgent;
-    if (hudSigs.pills === sig && box.childElementCount) return;
-    hudSigs.pills = sig;
-    const frag = document.createDocumentFragment();
-    rows.forEach(({ def, snap }) => {
-      const pill = el('button', 'agent-pill ' + snap.status + (currentHudAgent === def.id ? ' on' : ''));
-      pill.type = 'button'; pill.dataset.actor = def.id; pill.setAttribute('role', 'tab');
-      pill.setAttribute('aria-selected', String(currentHudAgent === def.id));
-      pill.style.setProperty('--c', def.color);
-      pill.title = def.name + ' · ' + snap.action + (snap.cwd ? '\n' + snap.cwd : '');
-      const dot = el('span', 'pill-dot');
-      const body = el('span', 'pill-body');
-      body.append(el('span', 'pill-name', shortAgentName(def)), el('span', 'pill-action', snap.action || '—'));
-      const state = el('span', 'pill-state', snap.status === 'active' ? 'CANLI' : snap.status === 'failed' ? 'HATA' : snap.status === 'queued' ? 'SIRA' : 'BOŞTA');
-      pill.append(dot, body, state);
-      pill.onclick = () => focusHudAgent(def.id);
-      frag.appendChild(pill);
-    });
-    box.replaceChildren(frag);
-  }
-  function hudEventRow(ev) {
-    const def = agentDefFor(ev.agent);
-    const row = el('button', 'hud-event-row tone-' + ev.tone);
-    row.type = 'button';
-    row.dataset.agent = ev.agent;
-    const time = el('span', 'ev-time', hudClock(ev.ts));
-    time.title = new Date(ev.ts).toLocaleString(locale());
-    const who = el('span', 'ev-agent');
-    who.style.setProperty('--c', def.color);
-    who.append(el('span', 'ev-dot'), el('span', 'ev-agent-name', shortAgentName(def)));
-    const hook = el('span', 'ev-hook ' + ev.tone, ev.hook);
-    const body = el('span', 'ev-body');
-    body.append(el('span', 'ev-sum', ev.summary || ev.type));
-    if (ev.meta) body.append(el('span', 'ev-meta', ev.meta));
-    row.append(time, who, hook, body);
-    row.title = [def.name, ev.hook, ev.summary, ev.meta].filter(Boolean).join('\n');
-    row.onclick = () => focusHudTask(ev.taskId);
-    return row;
-  }
-  function renderHudStream() {
-    const panel = $('#hudStream'); if (!panel) return;
-    if (!hudHistoryAt && !hudHistoryLoading) hydrateHudEvents();
-    if (!hudEvents.length) synthesizeHudEvents();
-    const events = selectedActorEvents();
-    const sig = [events.length, events[0] ? events[0].key : '', currentHudAgent].join('|');
-    if (hudSigs.stream === sig && panel.childElementCount) return;
-    hudSigs.stream = sig;
-    const keep = panel.scrollTop;
-    panel.replaceChildren();
-    const head = el('div', 'hud-section-head');
-    const left = el('div', 'hud-section-title');
-    left.append(el('span', 'hud-live-dot'), document.createTextNode('Canlı kanca akışı'));
-    head.append(left, el('span', 'hud-section-note', events.length ? events.length + ' olay · en yeni üstte' : ''));
-    panel.appendChild(head);
-    if (!events.length) {
-      panel.appendChild(hudEmpty('⚡', 'Henüz kanca olayı yok', 'Bir ajan çalıştığında PreToolUse / PostToolUse olayları burada gerçek zamanlı görünür.'));
-    } else {
-      events.slice(0, 140).forEach((ev) => panel.appendChild(hudEventRow(ev)));
-    }
-    panel.scrollTop = keep;
-  }
-  function renderHudDetail() {
-    const panel = $('#hudDetail'); if (!panel) return;
-    ensureHudAgent();
-    const def = agentDefFor(currentHudAgent);
-    const snap = agentSnapshot(def);
-    const task = snap.tasks.find((task) => task.id === currentHudTask) || snap.active || snap.last;
-    const detail = task ? ensureTaskDetail(task.id, task.status === 'running' || task.status === 'pending') : null;
-    const sig = [def.id, task ? task.id : '', task ? task.status : '', task ? task.tools.length : 0, task ? task.prompt.length : 0,
-      snap.cwd, snap.lastTool ? snap.lastTool.id + '@' + snap.lastTool.at : '', detail ? detail.at : 0, detail && detail.events ? detail.events.length : 0].join('|');
-    if (hudSigs.detail === sig && panel.childElementCount) return;
-    hudSigs.detail = sig;
-    const openIn = panel.querySelector('details.hud-in') ? panel.querySelector('details.hud-in').open : true;
-    const openOut = panel.querySelector('details.hud-out') ? panel.querySelector('details.hud-out').open : true;
-    const keep = panel.scrollTop;
-    panel.replaceChildren();
-
-    const head = el('div', 'hud-agent-head');
-    const idBox = el('div', 'hud-agent-id');
-    const dot = el('span', 'pill-dot'); dot.style.setProperty('--c', def.color);
-    const titleBox = el('div', '');
-    titleBox.append(el('div', 'hud-agent-name', def.name), el('div', 'hud-agent-role', def.role || ''));
-    idBox.append(dot, titleBox);
-    const state = el('span', 'hud-chip ' + snap.status, snap.statusText);
-    head.append(idBox, state);
-    panel.appendChild(head);
-
-    if (!task) {
-      panel.appendChild(hudEmpty('💻', 'Bu ajan için kayıt yok', 'Ajan bir görev çalıştırdığında istem, dizin ve son araç burada görünür.'));
-      panel.scrollTop = keep;
-      return;
-    }
-
-    const promptBlock = el('div', 'hud-block');
-    const promptHead = el('div', 'hud-block-head');
-    promptHead.append(el('span', 'hud-block-title', task.status === 'running' ? 'Aktif istem' : 'Son istem'), statusChip(task.status));
-    promptBlock.appendChild(promptHead);
-    promptBlock.appendChild(el('div', 'hud-prompt', clipText(task.prompt || '—', 1600)));
-    panel.appendChild(promptBlock);
-
-    const cwdBlock = el('div', 'hud-block');
-    const cwdHead = el('div', 'hud-block-head');
-    cwdHead.append(el('span', 'hud-block-title', 'Çalışma dizini'));
-    cwdBlock.appendChild(cwdHead);
-    if (snap.cwd) {
-      const cwdBtn = el('button', 'hud-cwd');
-      cwdBtn.type = 'button'; cwdBtn.title = snap.cwd + ' · kopyala';
-      const cwdText = el('span', 'hud-cwd-text', snap.cwd);
-      const cwdHint = el('span', 'hud-copy-hint', 'kopyala');
-      cwdBtn.append(el('span', 'hud-cwd-ico', '📂'), cwdText, cwdHint);
-      cwdBtn.onclick = () => copyText(snap.cwd, cwdHint);
-      cwdBlock.appendChild(cwdBtn);
-    } else {
-      cwdBlock.appendChild(el('div', 'hud-muted', 'Dizin bilgisi kayıtlı değil.'));
-    }
-    panel.appendChild(cwdBlock);
-
-    if (task.leaseBranch || task.leaseWorktree) {
-      const isoBlock = el('div', 'hud-block');
-      const isoHead = el('div', 'hud-block-head');
-      isoHead.append(el('span', 'hud-block-title', 'İzole çalışma'));
-      isoBlock.appendChild(isoHead);
-      if (task.leaseBranch) isoBlock.appendChild(el('div', 'hud-muted', 'Dal: ' + task.leaseBranch));
-      if (task.leaseWorktree) {
-        const wtBtn = el('button', 'hud-cwd');
-        wtBtn.type = 'button'; wtBtn.title = task.leaseWorktree + ' · kopyala';
-        const wtHint = el('span', 'hud-copy-hint', 'kopyala');
-        wtBtn.append(el('span', 'hud-cwd-ico', '🌿'), el('span', 'hud-cwd-text', task.leaseWorktree), wtHint);
-        wtBtn.onclick = () => copyText(task.leaseWorktree, wtHint);
-        isoBlock.appendChild(wtBtn);
-      }
-      if (task.leaseBranch) {
-        const acceptBtn = el('button', 'hud-btn', 'Kabul et');
-        acceptBtn.type = 'button';
-        acceptBtn.onclick = () => acceptWorktree(task);
-        isoBlock.appendChild(acceptBtn);
-
-        const checkBtn = el('button', 'hud-btn', t('lease.checkConflicts'));
-        checkBtn.type = 'button';
-        checkBtn.onclick = () => checkWorktreeConflicts(task, checkBtn);
-        isoBlock.appendChild(checkBtn);
-      }
-      panel.appendChild(isoBlock);
-    }
-
-    const toolBlock = el('div', 'hud-block');
-    const toolHead = el('div', 'hud-block-head');
-    toolHead.append(el('span', 'hud-block-title', 'Son araç'));
-    if (snap.lastTool) toolHead.append(el('span', 'hud-chip tool', snap.lastTool.name));
-    toolBlock.appendChild(toolHead);
-    if (snap.lastTool) {
-      const tool = snap.lastTool;
-      const res = toolResult(task, tool);
-      toolBlock.appendChild(el('div', 'hud-tool-summary', humanizeTool(tool.name, tool.input)));
-      const inDet = el('details', 'hud-in'); inDet.open = openIn;
-      inDet.appendChild(el('summary', '', 'Girdi'));
-      inDet.appendChild(el('pre', 'hud-pre', prettyJson(tool.input || {})));
-      const outDet = el('details', 'hud-out'); outDet.open = openOut;
-      outDet.appendChild(el('summary', '', res.error ? 'Çıktı · hata' : 'Çıktı'));
-      const outText = res.output ? clipText(res.output, 3000) : (res.waiting ? 'Çıktı bekleniyor…' : 'Bu araç için çıktı kaydı yok.');
-      outDet.appendChild(el('pre', 'hud-pre' + (res.error ? ' err' : ''), outText));
-      toolBlock.append(inDet, outDet);
-      if (detail && detail.loading) toolBlock.appendChild(el('div', 'hud-muted', 'Kanca ayrıntıları yükleniyor…'));
-      else if (detail && detail.error) toolBlock.appendChild(el('div', 'hud-muted', 'Kanca ayrıntıları yüklenemedi; canlı akış kullanılıyor.'));
-    } else {
-      toolBlock.appendChild(el('div', 'hud-muted', 'Bu görevde araç çağrısı yok.'));
-    }
-    panel.appendChild(toolBlock);
-
-    const foot = el('div', 'hud-detail-foot');
-    foot.append(
-      el('span', '', 'Görev ' + clipText(task.id, 14)),
-      el('span', '', task.model || 'model yok'),
-      el('span', '', ObsRunCard.dur(task.duration || (task.end && task.start ? task.end - task.start : 0))),
-      el('span', '', fmtTok(task.tokensIn) + ' giriş · ' + fmtTok(task.tokensOut) + ' çıkış')
-    );
-    panel.appendChild(foot);
-    if (def.actor && def.actor.sessionId) {
-      const sessionButton = el('button', 'hud-cwd', t('office.openSession'));
-      sessionButton.type = 'button';
-      sessionButton.onclick = () => loadTermSession({ id: def.actor.sessionId, agent: def.actor.providerId, title: task.prompt, start: task.start, model: task.model });
-      panel.appendChild(sessionButton);
-
-      // Aynı oturumu terminalde aç: süreç attach değil, motorun kendi oturum devam bayrağı.
-      const termButton = el('button', 'hud-cwd', t('office.openTerminal'));
-      termButton.type = 'button';
-      termButton.title = t('office.openTerminalHint');
-      const termLabel = termButton.textContent;
-      termButton.onclick = () => {
-        termButton.disabled = true;
-        api('/api/session/terminal', { sessionId: def.actor.sessionId, agent: def.actor.providerId || '', cwd: def.actor.cwd || '' })
-          .then((r) => { termButton.textContent = r.attached ? t('office.openTerminalDone') : t('office.openTerminalShell'); })
-          .catch((err) => { termButton.textContent = apiMsg(err); })
-          .finally(() => { termButton.disabled = false; setTimeout(() => { termButton.textContent = termLabel; }, 4000); });
-      };
-      panel.appendChild(termButton);
-
-      // Tarayıcı içi terminal: xterm.js + sunucudaki PTY; aynı oturuma gerçek TTY istemcisi bağlanır.
-      const ptyButton = el('button', 'hud-cwd', t('office.openBrowserTerminal'));
-      ptyButton.type = 'button';
-      ptyButton.title = t('office.openBrowserTerminalHint');
-      ptyButton.onclick = () => {
-        if (!window.ObsTerminal) return;
-        ptyButton.disabled = true;
-        window.ObsTerminal.open({
-          agent: def.actor.providerId || '',
-          sessionId: def.actor.sessionId,
-          cwd: def.actor.cwd || '',
-          title: def.actor.providerId || 'terminal'
-        }).catch((err) => {
-          ptyButton.textContent = apiMsg(err);
-          setTimeout(() => { ptyButton.textContent = t('office.openBrowserTerminal'); }, 4000);
-        }).finally(() => { ptyButton.disabled = false; });
-      };
-      panel.appendChild(ptyButton);
-
-      const tokenButton = el('button', 'hud-cwd', 'Token Röntgeni');
-      tokenButton.type = 'button';
-      tokenButton.title = 'Agent Token Observatory: baglam ve budama panelini acar';
-      tokenButton.onclick = () => window.open(
-        analyzerBase() + '?session=' + encodeURIComponent(def.actor.sessionId),
-        '_blank', 'noopener'
-      );
-      panel.appendChild(tokenButton);
-    }
-    const consoleBlock = el('div', 'hud-block');
-    consoleBlock.appendChild(el('div', 'hud-block-title', t('office.console')));
-    const log = el('pre', 'hud-json');
-    log.textContent = (detail && detail.events || []).slice(-60).map((event) => {
-      const data = event.data || {};
-      return event.type + ' ' + clipText(String(data.text || data.output || data.error || data.name || ''), 500);
-    }).join('\n');
-    consoleBlock.appendChild(log); panel.appendChild(consoleBlock);
-    panel.scrollTop = keep;
-  }
-  function renderHudFiles() {
-    const panel = $('#hudFiles'); if (!panel) return;
-    const moves = hudData().moves;
-    const sig = [moves.length, moves.slice(0, 12).map((m) => m.action + m.path + m.count + m.at).join('|')].join('||');
-    if (hudSigs.files === sig && panel.childElementCount) return;
-    hudSigs.files = sig;
-    const keep = panel.scrollTop;
-    panel.replaceChildren();
-    const reads = moves.filter((m) => m.action === 'read').length;
-    const writes = moves.filter((m) => m.action === 'write').length;
-    const head = el('div', 'hud-section-head');
-    const left = el('div', 'hud-section-title', 'Dosya hareketleri');
-    const stats = el('div', 'hud-file-stats');
-    stats.append(el('span', 'file-tag read', '📖 ' + reads + ' okundu'), el('span', 'file-tag write', '✏️ ' + writes + ' düzenlendi'));
-    head.append(left, stats);
-    panel.appendChild(head);
-    if (!moves.length) {
-      panel.appendChild(hudEmpty('📁', 'Henüz dosya hareketi yok', 'Ajanlar dosya okuduğunda veya düzenlediğinde yolları burada listelenir.'));
-    } else {
-      moves.slice(0, 80).forEach((m) => {
-        const row = el('button', 'hud-file-row');
-        row.type = 'button'; row.title = 'Yolu kopyala: ' + m.path;
-        const parts = splitPath(m.path);
-        const tag = el('span', 'file-tag ' + m.action, m.action === 'write' ? '✏️ Düzenlendi' : '📖 Okundu');
-        const main = el('span', 'file-main');
-        main.append(el('span', 'file-name', parts.name), el('span', 'file-path', parts.dir || m.path));
-        const who = el('span', 'file-agent');
-        const fdot = el('span', 'ev-dot'); fdot.style.setProperty('--c', m.agent.color);
-        who.append(fdot, el('span', '', shortAgentName(m.agent)));
-        if (m.count > 1) who.appendChild(el('span', 'file-count', '×' + m.count));
-        const hint = el('span', 'file-copy', 'kopyala');
-        row.append(tag, main, who, hint);
-        row.onclick = () => copyText(m.path, hint);
-        panel.appendChild(row);
-      });
-    }
-    panel.scrollTop = keep;
-  }
-  function renderHudTasks() {
-    const panel = $('#hudTasks'); if (!panel) return;
-    const tasks = hudData().tasks;
-    const running = tasks.filter((x) => x.status === 'running' || x.status === 'pending').length;
-    const sig = [tasks.length, running, tasks.slice(0, 12).map((t) => t.id + t.status).join('|')].join('||');
-    if (hudSigs.tasks === sig && panel.childElementCount) return;
-    hudSigs.tasks = sig;
-    const keep = panel.scrollTop;
-    panel.replaceChildren();
-    const head = el('div', 'hud-section-head');
-    const left = el('div', 'hud-section-title', 'Görevler ve kararlar');
-    const totalTokens = tasks.reduce((n, task) => n + (task.tokensIn || 0) + (task.tokensOut || 0), 0);
-    const tokenNote = totalTokens ? ' · ' + fmtTok(totalTokens) + ' token' : '';
-    head.append(left, el('span', 'hud-section-note', (running ? running + ' etkin · ' + tasks.length + ' toplam' : tasks.length + ' görev') + tokenNote));
-    panel.appendChild(head);
-    if (!tasks.length) {
-      panel.appendChild(hudEmpty('📋', 'Henüz görev yok', 'Çalıştırılan görevler durum, süre ve araç sayısıyla burada listelenir.'));
-    } else {
-      tasks.slice(0, 80).forEach((task) => {
-        const def = agentDefFor(task.agent);
-        const row = el('button', 'hud-task-row status-' + task.status);
-        row.type = 'button';
-        row.title = task.prompt || task.id;
-        const icon = el('span', 'task-ico', task.status === 'running' ? '▶' : task.status === 'completed' ? '✓' : task.status === 'failed' ? '✕' : task.status === 'cancelled' ? '⊘' : '◷');
-        const main = el('span', 'task-main');
-        main.append(el('span', 'task-title', smartTitle(task.prompt) || 'Başlıksız görev'), el('span', 'task-meta',
-          shortAgentName(def) + ' · ' + task.tools.length + ' araç · ' + ObsRunCard.dur(task.duration || (task.end && task.start ? task.end - task.start : 0)) + ' · ' + fmtTok(task.tokensIn + task.tokensOut) + ' token'));
-        const right = el('span', 'task-right');
-        right.append(statusChip(task.status), el('span', 'task-time', hudWhen(task.end || task.start)));
-        row.append(icon, main, right);
-        row.onclick = () => focusHudTask(task.id);
-        panel.appendChild(row);
-      });
-    }
-    panel.scrollTop = keep;
-  }
-  let autoData = null;
-  async function fetchAutoQueue() {
-    try {
-      const res = await fetch('/api/autonomous/queue');
-      if (res.ok) {
-        autoData = await res.json();
-        const countEl = $('#tabAutoCount');
-        if (countEl && autoData) {
-          countEl.textContent = `${autoData.completedCount}/${autoData.total}`;
-        }
-      }
-    } catch (e) {
-      console.warn('fetchAutoQueue error', e);
-    }
-  }
-  async function startAutoLoop() {
-    try {
-      await fetch('/api/autonomous/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Observatory-Token': sessionToken || '' },
-        body: JSON.stringify({})
-      });
-      await fetchAutoQueue();
-      renderHudAuto();
-    } catch (e) {
-      alert('Başlatılamadı: ' + e.message);
-    }
-  }
-  async function stopAutoLoop() {
-    try {
-      await fetch('/api/autonomous/stop', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Observatory-Token': sessionToken || '' },
-        body: JSON.stringify({})
-      });
-      await fetchAutoQueue();
-      renderHudAuto();
-    } catch (e) {
-      alert('Durdurulamadı: ' + e.message);
-    }
-  }
-  async function renderHudAuto() {
-    const panel = $('#hudAuto'); if (!panel) return;
-    if (!autoData) await fetchAutoQueue();
-    panel.replaceChildren();
-
-    const head = el('div', 'hud-section-head');
-    const left = el('div', 'hud-section-title', '🤖 Otonom Görev Döngüsü (Pipeline)');
-    const right = el('div', 'hud-auto-controls');
-
-    const refreshBtn = el('button', 'hud-btn', '🔄 Yenile');
-    refreshBtn.type = 'button';
-    refreshBtn.onclick = async () => { await fetchAutoQueue(); renderHudAuto(); };
-
-    const isRun = autoData && autoData.isRunning;
-    const actionBtn = el('button', 'hud-btn ' + (isRun ? 'btn-danger' : 'btn-primary'), isRun ? '⏹ Döngüyü Durdur' : '▶ Döngüyü Başlat');
-    actionBtn.type = 'button';
-    actionBtn.onclick = async () => { if (isRun) await stopAutoLoop(); else await startAutoLoop(); };
-
-    right.append(refreshBtn, actionBtn);
-    head.append(left, right);
-    panel.appendChild(head);
-
-    if (!autoData || !autoData.items || !autoData.items.length) {
-      panel.appendChild(hudEmpty('🤖', 'Kuyrukta görev yok', 'data/autonomous_queue.json içinde tanımlı kilometre taşı bulunamadı.'));
-      return;
-    }
-
-    const banner = el('div', 'hud-auto-banner');
-    const statusChip = el('span', 'hud-chip ' + (isRun ? 'running' : 'ok'), isRun ? '● ÇALIŞIYOR (DÖNGÜ AKTİF)' : '✔ TAMAMLANDI / BOŞTA');
-    const pct = autoData.total > 0 ? Math.round((autoData.completedCount / autoData.total) * 100) : 0;
-    const progressText = el('span', 'hud-auto-progress-text', `İlerleme: ${autoData.completedCount}/${autoData.total} (%${pct}) · Proje: ${autoData.projectName}`);
-    banner.append(statusChip, progressText);
-    panel.appendChild(banner);
-
-    const list = el('div', 'hud-auto-list');
-    autoData.items.forEach((item, idx) => {
-      const card = el('div', 'hud-auto-card' + (item.completed ? ' completed' : (isRun && idx === autoData.completedCount ? ' active' : ' pending')));
-      const cardHead = el('div', 'hud-auto-card-head');
-      const badge = el('span', 'hud-auto-badge', item.completed ? '✔ TAMAM' : (isRun && idx === autoData.completedCount ? '▶ ÇALIŞIYOR' : '⏳ BEKLİYOR'));
-      const idSpan = el('span', 'hud-auto-id', item.id);
-      const titleSpan = el('span', 'hud-auto-title', item.title);
-      cardHead.append(badge, idSpan, titleSpan);
-      card.appendChild(cardHead);
-
-      const meta = el('div', 'hud-auto-meta');
-      if (item.test_script) meta.append(el('span', 'hud-auto-tag', `🧪 Test: ${item.test_script}`));
-      if (item.commit_msg) meta.append(el('span', 'hud-auto-tag tag-commit', `📌 Commit: ${item.commit_msg}`));
-      if (item.completed_at) meta.append(el('span', 'hud-auto-tag tag-time', `⏱ ${item.completed_at}`));
-      card.appendChild(meta);
-      list.appendChild(card);
-    });
-    panel.appendChild(list);
-
-    if (autoData.recentLogs && autoData.recentLogs.length) {
-      const logBox = el('div', 'hud-block');
-      const logHead = el('div', 'hud-block-head');
-      logHead.append(el('span', 'hud-block-title', '📜 Canlı Döngü Logları'));
-      logBox.appendChild(logHead);
-
-      const pre = el('pre', 'hud-pre hud-auto-logs', autoData.recentLogs.join('\n'));
-      logBox.appendChild(pre);
-      panel.appendChild(logBox);
-    }
-  }
-
-  // Delegated to web/hud_schedule.js (ObsHudSchedule)
-  let scheduleTasksData = [];
-  async function fetchScheduledTasks() {
-    if (window.ObsHudSchedule) {
-      scheduleTasksData = await window.ObsHudSchedule.fetchTasks();
-      return scheduleTasksData;
-    }
-    return [];
-  }
-  async function renderHudSchedule() {
-    if (window.ObsHudSchedule) return window.ObsHudSchedule.render();
-  }
-
-  // Delegated to web/hud_quota.js (ObsHudQuota)
-  async function fetchQuotaTelemetry() {
-    if (window.ObsHudQuota) return window.ObsHudQuota.fetchTelemetry();
-  }
-  function updateTopQuotaBadge() {
-    if (window.ObsHudQuota) return window.ObsHudQuota.updateTopBadge();
-  }
-  async function renderHudQuota() {
-    if (window.ObsHudQuota) return window.ObsHudQuota.render();
-  }
-
   function renderDrawer() {
-    const box = $('#agentCards'); if (!box) return;
-    ensureHudAgent();
-    renderAgentPills();
-    updateHudTabCounts();
-    syncHudTabs();
-    if (currentHudTab === 'stream') renderHudStream();
-    else if (currentHudTab === 'detail') renderHudDetail();
-    else if (currentHudTab === 'files') renderHudFiles();
-    else if (currentHudTab === 'tasks') renderHudTasks();
-    else if (currentHudTab === 'auto') renderHudAuto();
-    else if (currentHudTab === 'schedule') renderHudSchedule();
-    else if (currentHudTab === 'quota') renderHudQuota();
+    ObsHudViews.renderDrawer();
   }
-
-  function scheduleDrawer() { // SSE olaylarında en çok ~4 yenileme/sn
-    if (!officeActive || drawerTimer) return;
-    drawerTimer = setTimeout(() => {
-      drawerTimer = 0;
-      if (officeActive) {
-        syncServerTasks().then(() => { if (officeActive) renderDrawer(); });
-      }
-    }, 250);
+  function scheduleDrawer() {
+    ObsHudViews.scheduleDrawer();
   }
+  const agentSnapshot = (def) => ObsHudViews.agentSnapshot(def);
+  const collectFileMoves = (tasks) => ObsHudViews.collectFileMoves(tasks);
+  const fileActionOf = (tool) => ObsHudViews.fileActionOf(tool);
+  const taskCwd = (task) => ObsHudViews.taskCwd(task);
+  const updateHudTabCounts = () => ObsHudViews.updateHudTabCounts();
+  const renderAgentPills = () => ObsHudViews.renderAgentPills();
+  const hudData = () => ObsHudViews.hudData();
+  const renderHudStream = () => ObsHudViews.renderHudStream();
+  const renderHudDetail = () => ObsHudViews.renderHudDetail();
+  const renderHudFiles = () => ObsHudViews.renderHudFiles();
+  const renderHudTasks = () => ObsHudViews.renderHudTasks();
+  const renderHudAuto = () => ObsHudViews.renderHudAuto();
   function setOfficeFullscreen(full) {
     officeFullscreen = !!full;
     const drawer = $('#officeView');
@@ -2227,142 +881,11 @@
   }
   /** her CLI'nin skill / ajan / komut / MCP / eklenti adları (salt okunur; gizli değerler sunucuda bile okunmaz) */
   async function openCaps() {
-    if (document.querySelector('.dlg')) return;
-    let data; try { data = await api('/api/capabilities?cwd=' + encodeURIComponent(st.cwd)); } catch (err) { $('#foot').textContent = err.info ? apiMsg(err) : err.message; return; }
-    let cur = st.engine, q = '';
-    const ov = el('div', 'dlg'); const box = el('div', 'dlgbox caps'); box.setAttribute('role', 'dialog');
-    const tabs = el('div', 'ctabs'), search = el('input', 'addin'), list = el('div', 'clist');
-    search.type = 'text'; search.placeholder = t('caps.search'); search.spellcheck = false;
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
-    function paint() {
-      tabs.replaceChildren(); list.replaceChildren();
-      st.cfg.engines.forEach((e) => {
-        const b = el('button', 'ctab' + (e.id === cur ? ' on' : ''), e.label.replace(/ \(.*\)$/, '')); b.type = 'button'; b.style.setProperty('--c', e.color);
-        b.onclick = () => { cur = e.id; paint(); }; tabs.appendChild(b);
-      });
-      const c = data[cur] || {}; let any = false; const low = q.toLowerCase();
-      ['skills', 'agents', 'commands', 'mcp', 'plugins'].forEach((k) => {
-        const items = (c[k] || []).filter((i) => !low || i.name.toLowerCase().includes(low) || (i.desc || '').toLowerCase().includes(low));
-        if (!items.length) return; any = true;
-        list.appendChild(el('div', 'hgroup', t('caps.' + k) + ' · ' + items.length));
-        items.forEach((i) => {
-          const row = el('div', 'crow'); const head = el('div', 'cname', i.name);
-          if (i.scope === 'project') head.appendChild(el('span', 'cbadge', t('caps.project')));
-          row.appendChild(head); if (i.desc) row.appendChild(el('div', 'cdesc', i.desc)); list.appendChild(row);
-        });
-      });
-      if (!any) list.appendChild(el('div', 'cnone', t('caps.none')));
-    }
-    search.oninput = () => { q = search.value.trim(); paint(); };
-    const x = el('button', '', t('caps.close')); x.type = 'button'; x.onclick = close;
-    ov.onclick = (ev) => { if (ev.target === ov) close(); };
-    box.append(el('p', 'ctitle', t('caps.title')), tabs, search, list, x);
-    document.addEventListener('keydown', onKey, true); ov.appendChild(box); document.body.appendChild(ov); paint(); search.focus();
+    return ObsCaps.openCaps({ st, api, apiMsg, t, el });
   }
   /** Telefondan erişim: QR kod ile tek tıkla eşleşme (Sıfır terminal komutu, sıfır elle kod girme) */
   async function openPhone() {
-    if (document.querySelector('.dlg')) return;
-    let s; try { s = await api('/api/remote'); } catch (err) { $('#foot').textContent = err.info ? apiMsg(err) : err.message; return; }
-
-    // Remote kapalıysa otomatik aç ve eşleştirme kodu üret
-    let pairData = null;
-    try {
-      if (!s.enabled) { await api('/api/remote', { enabled: true }); s = await api('/api/remote'); }
-      pairData = await api('/api/pair/new', {});
-      s = await api('/api/remote');
-    } catch (err) {
-      console.debug('Otomatik remote başlatma hatası:', err);
-    }
-
-    const ov = el('div', 'dlg'); const box = el('div', 'dlgbox phone-box'); box.setAttribute('role', 'dialog');
-    const body = el('div', 'pbody');
-    let pollTimer = setInterval(async () => {
-      try {
-        const fresh = await api('/api/remote');
-        if (fresh.devices.length !== s.devices.length) {
-          s = fresh;
-          paint();
-        }
-      } catch (err) {
-        console.debug('Uzak cihaz durum sorgusu hatası:', err);
-      }
-    }, 2000);
-
-    const close = () => { clearInterval(pollTimer); ov.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = (ev) => { if (ev.key === 'Escape' && document.querySelectorAll('.dlg').length === 1) { ev.stopPropagation(); close(); } };
-
-    function paint() {
-      body.replaceChildren();
-
-      // Açıklama
-      body.appendChild(el('p', 'cdesc', t('phone.qrHint')));
-
-      // QR Kod
-      const targetUrl = pairData ? pairData.url : (s.url || `http://${s.localIp || '127.0.0.1'}:8788/pair`);
-      const qrWrap = el('div', 'pqr-wrap');
-      if (typeof window.renderQrSvg === 'function' && targetUrl) {
-        const qrEl = el('div', 'pqr-svg');
-        qrEl.innerHTML = window.renderQrSvg(targetUrl, 2);
-        qrWrap.appendChild(qrEl);
-      }
-      body.appendChild(qrWrap);
-
-      // Kopyalanabilir doğrudan link
-      if (targetUrl) {
-        const linkRow = el('div', 'plink-row');
-        const linkCode = el('code', 'plink-text', targetUrl);
-        const copyB = el('button', 'pcopy-btn', t('phone.copy'));
-        copyB.type = 'button';
-        copyB.onclick = async () => {
-          try {
-            await navigator.clipboard.writeText(targetUrl);
-            copyB.textContent = t('common.copied');
-            setTimeout(() => { copyB.textContent = t('phone.copy'); }, 1500);
-          } catch (err) {
-            console.warn('Pano kopyalama hatası:', err);
-          }
-        };
-        linkRow.append(linkCode, copyB);
-        body.appendChild(linkRow);
-      }
-
-      // Canlı Durum Rozeti
-      const statusRow = el('div', 'pstatus-row');
-      if (s.devices.length > 0) {
-        statusRow.innerHTML = '<span class="pdot green"></span><span>' + t('phone.connected', { count: s.devices.length }) + '</span>';
-      } else {
-        statusRow.innerHTML = '<span class="pdot pulse"></span><span>' + t('phone.waiting') + '</span>';
-      }
-      body.appendChild(statusRow);
-
-      // Eşleşmiş Cihazlar Listesi
-      if (s.devices.length > 0) {
-        const devHead = el('div', 'hgroup', t('phone.devices') + ' (' + s.devices.length + ')');
-        body.appendChild(devHead);
-        s.devices.forEach((d) => {
-          const row = el('div', 'crow drow');
-          const info = el('div', '');
-          info.append(el('div', 'cname', d.name), el('div', 'cdesc', t('phone.last', { when: d.lastSeen ? when(d.lastSeen) : '-' })));
-          const wr = el('button', d.write ? 'on' : '', t('phone.write') + ': ' + (d.write ? t('phone.on') : t('phone.off')));
-          wr.type = 'button';
-          wr.onclick = async () => { await api('/api/devices/write', { id: d.id, write: !d.write }); s = await api('/api/remote'); paint(); };
-          const rm = el('button', 'del', t('phone.remove'));
-          rm.type = 'button';
-          rm.onclick = async () => { await api('/api/devices/remove', { id: d.id }); s = await api('/api/remote'); paint(); };
-          row.append(info, wr, rm);
-          body.appendChild(row);
-        });
-      }
-    }
-
-    const x = el('button', '', t('caps.close')); x.type = 'button'; x.onclick = close;
-    ov.onclick = (ev) => { if (ev.target === ov) close(); };
-    box.append(el('p', 'ctitle', t('phone.title')), body, x);
-    document.addEventListener('keydown', onKey, true);
-    ov.appendChild(box);
-    document.body.appendChild(ov);
-    paint();
+    ObsPhoneRemote.openPhone({ api, apiMsg, when, t, el, ICON, renderQrSvg: window.renderQrSvg });
   }
   /** sohbeti seçilen kullanıcı mesajından önceki haline geri sarar; Yazabilir kipinde değişen dosyalar da geri alınabilir */
   async function rewind(i) {
@@ -2458,192 +981,33 @@
       });
     } catch { /* transcript remains available */ }
   }
-  function buildThinking(v, part) {
-    const box = el('details', 'thinking-box');
-    const sum = el('summary', 'thinking-summary', t('common.thinking') || 'Düşünme süreci');
-    const body = el('div', 'thinking-body');
-    if (part.v) renderMd(body, part.v);
-    box.append(sum, body);
-    v.content.appendChild(box);
-    return { box, body, part };
-  }
-  function addThinking(v, txt) {
-    if (!txt) return;
-    v.curText = null;
-    if (!v.curThinking) {
-      const part = { k: 'thinking', v: '' };
-      v.rec.parts.push(part);
-      v.curThinking = buildThinking(v, part);
-    }
-    v.curThinking.part.v += txt;
-    if (!v.raf) v.raf = requestAnimationFrame(() => {
-      v.raf = 0;
-      if (v.curThinking) renderMd(v.curThinking.body, v.curThinking.part.v);
-      scrollDown();
-    });
-  }
-  function addText(v, txt) {
-    if (!txt) return;
-    v.curThinking = null;
-    if (!v.curText) { const part = { k: 'text', v: '' }; v.rec.parts.push(part); v.curText = { part, box: el('div') }; v.content.appendChild(v.curText.box); }
-    v.curText.part.v += txt;
-    if (!v.raf) v.raf = requestAnimationFrame(() => { v.raf = 0; if (v.curText) renderMd(v.curText.box, v.curText.part.v); scrollDown(); });
-  }
-  function renderToolOutput(det, part) {
-    const out = part.out || '';
-    if (!out.trim() && !(part.input && (part.input.old_string || part.input.new_string || part.input.content))) return;
-    skinPreview(det, out);
-    if (typeof ObsDiff !== 'undefined' && ObsDiff.isDiffLike(part)) {
-      const data = ObsDiff.fromToolPart(part);
-      if (data && data.lines && data.lines.length) {
-        ObsDiff.renderDiff(document, det, data, {
-          maxLines: 40,
-          moreLabel: t('skin.lines') || 'lines',
-          collapseLabel: t('caps.close') || 'Kapat'
-        });
-        return;
-      }
-    }
-    const kind = part.kind || toolKind(part.name);
-    if (kind === 'diff') {
-      const box = el('div', 'tool-diff');
-      const lines = out.split('\n').slice(0, 60);
-      lines.forEach((line) => {
-        let cls = 'diff-line';
-        if (line.startsWith('+') && !line.startsWith('+++')) cls += ' diff-add';
-        else if (line.startsWith('-') && !line.startsWith('---')) cls += ' diff-del';
-        box.appendChild(el('div', cls, line));
-      });
-      det.appendChild(box);
-      return;
-    }
-    const pre = el('pre');
-    pre.appendChild(el('code', '', out));
-    det.appendChild(pre);
-  }
-  // CLI görünümü: açıkken bot mesajı, ait olduğu motorun TUI görünümünü (skin) kullanır; kapalıyken standart görünüm
+  const toolOpts = () => ({
+    renderMd,
+    scrollDown,
+    renderRunCard,
+    toolKind,
+    toolSummary,
+    api,
+    apiMsg
+  });
+  function buildThinking(v, part) { return ObsToolViews.buildThinking(v, part, toolOpts()); }
+  function addThinking(v, txt) { return ObsToolViews.addThinking(v, txt, toolOpts()); }
+  function addText(v, txt) { return ObsToolViews.addText(v, txt, toolOpts()); }
+  function renderToolOutput(det, part) { return ObsToolViews.renderToolOutput(det, part, toolOpts()); }
   const skinOn = () => lsGet('obs-skin') === '1';
-  function skinPreview(det, out) {
-    const msg = det.closest ? det.closest('.msg') : null, sum = det.firstChild;
-    if (!msg || !msg.dataset.skin || !sum || sum.querySelector('.sk-res')) return;
-    const r = ObsSkins.result(out), box = el('div', 'sk-res');
-    r.lines.forEach((l) => box.appendChild(el('div', 'sk-ln', l)));
-    if (r.more > 0) box.appendChild(el('div', 'sk-ln sk-more', ObsSkins.moreText(r.more, t('skin.lines'))));
-    sum.appendChild(box);
-  }
-  function refreshSkinBtn() {
-    const b = $('#skinBtn'), label = t(skinOn() ? 'skin.off' : 'skin.on');
-    b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(skinOn())); b.classList.toggle('off', !skinOn());
-  }
-  function buildTool(v, part, withOut) {
-    const det = el('details', 'tool' + (part.kind ? ' tool-' + part.kind : ''));
-    const sum = el('summary');
-    if (v.skin) { const lb = ObsSkins.label(v.skin, ObsSkins.describe(part.name, part.input, part.summary)); sum.append(el('span', 'tn', lb.name), el('span', 'ts', lb.rest)); }
-    else sum.append(el('span', 'tn', part.name), el('span', 'ts', part.summary || ''));
-    det.appendChild(sum);
-    v.content.appendChild(det);
-    if (withOut && (part.out || (part.input && (part.input.old_string || part.input.new_string || part.input.content)))) {
-      renderToolOutput(det, part);
-    }
-    if (part.subs && part.subs.length) [...part.subs].reverse().forEach((s) => det.after(ObsSubagents.build(s, I18N.language, document))); // Task/Agent satırının altına alt ajan blokları
-    return det;
-  }
+  function skinPreview(det, out) { return ObsToolViews.skinPreview(det, out); }
+  function refreshSkinBtn() { return ObsToolViews.refreshSkinBtn(); }
+  function buildTool(v, part, withOut) { return ObsToolViews.buildTool(v, part, withOut, toolOpts()); }
   function addTool(v, d) {
-    v.curText = null;
-    v.curThinking = null;
-    const kind = toolKind(d.name);
-    const part = { k: 'tool', name: d.name || 'tool', kind, summary: toolSummary(d.name, d.input), out: '', input: d.input };
-    v.rec.parts.push(part);
-    const step = { kind, name: d.name || 'tool', summary: part.summary, t0: Date.now(), t1: 0, out: '' };
-    v.steps.push(step);
-    const rec = { part, step, det: buildTool(v, part, false), done: false };
-    v.tools.set(d.id || 'n' + v.tools.size, rec);
-    v.lastTool = rec;
-    renderRunCard();
-    scrollDown();
+    if (typeof ObsAudioSfx !== 'undefined') ObsAudioSfx.play('step');
+    return ObsToolViews.addTool(v, d, toolOpts());
   }
-  function toolDone(v, d) {
-    const rec = (d.toolUseId && v.tools.get(d.toolUseId)) || v.lastTool;
-    if (!rec || rec.done) return;
-    rec.done = true;
-    const out = String(d.output ?? d.result ?? '').split('\n').slice(0, 60).join('\n').slice(0, 6000);
-    rec.part.out = out;
-    rec.step.t1 = Date.now(); rec.step.out = out;
-    if (v.skin) {
-      const sum = rec.det.querySelector('summary');
-      if (sum) {
-        sum.replaceChildren();
-        const lb = ObsSkins.label(v.skin, ObsSkins.describe(rec.part.name, rec.part.input, rec.part.summary));
-        sum.append(el('span', 'tn', lb.name), el('span', 'ts', lb.rest));
-      }
-    }
-    renderToolOutput(rec.det, rec.part);
-    renderRunCard();
-  }
+  function toolDone(v, d) { return ObsToolViews.toolDone(v, d, toolOpts()); }
   function addApproval(v, d) {
-    if (!v.approvals) v.approvals = new Map();
-    const key = d.id || d.tool || 'perm';
-    if (v.approvals.has(key)) return;
-
-    v.curText = null;
-    v.curThinking = null;
-    const card = el('div', 'perm-card');
-    const head = el('div', 'perm-head');
-    const badge = el('span', 'perm-badge', t('perm.request'));
-    const tool = el('span', 'perm-tool', d.tool || 'Bash');
-    head.append(badge, tool);
-
-    const descText = d.summary || d.command || d.description || toolSummary(d.tool, d.input);
-    const body = el('div', 'perm-body');
-    const code = el('code', 'perm-code', descText);
-    body.appendChild(code);
-
-    const actions = el('div', 'perm-actions');
-    const btnApprove = el('button', 'perm-btn approve', t('perm.approve'));
-    btnApprove.type = 'button';
-    const btnReject = el('button', 'perm-btn reject', t('perm.reject'));
-    btnReject.type = 'button';
-    const status = el('span', 'perm-status');
-
-    let settled = false;
-    async function resolve(approved) {
-      if (settled) return;
-      settled = true;
-      btnApprove.disabled = true;
-      btnReject.disabled = true;
-      try {
-        await api('/api/approve', { taskId: v.rec.taskId, approved });
-        markSettled(approved);
-      } catch (err) {
-        settled = false;
-        btnApprove.disabled = false;
-        btnReject.disabled = false;
-      }
-    }
-
-    function markSettled(approved) {
-      settled = true;
-      btnApprove.remove();
-      btnReject.remove();
-      status.className = 'perm-status ' + (approved ? 'approved' : 'rejected');
-      status.textContent = approved ? t('perm.approved') : t('perm.rejected');
-    }
-
-    btnApprove.onclick = () => resolve(true);
-    btnReject.onclick = () => resolve(false);
-
-    actions.append(btnApprove, btnReject, status);
-    card.append(head, body, actions);
-    v.content.appendChild(card);
-    v.approvals.set(key, { card, markSettled });
-    scrollDown();
+    if (typeof ObsAudioSfx !== 'undefined') ObsAudioSfx.play('notice');
+    return ObsToolViews.addApproval(v, d, toolOpts());
   }
-  function onApprovalResolved(v, d) {
-    if (!v.approvals) return;
-    const key = d.id || d.tool;
-    const entry = (key && v.approvals.get(key)) || Array.from(v.approvals.values()).pop();
-    if (entry) entry.markSettled(!!d.approved);
-  }
+  function onApprovalResolved(v, d) { return ObsToolViews.onApprovalResolved(v, d); }
   function renderMeta(v) {
     v.meta.replaceChildren();
     const txt = metaText(v.rec.meta);
@@ -2665,6 +1029,7 @@
   }
   function finish(v, kind, d) {
     if (v.done) return; v.done = true;
+    if (typeof ObsAudioSfx !== 'undefined') ObsAudioSfx.play(kind === 'failed' ? 'fail' : 'complete');
     v.steps.forEach((s) => { if (!s.t1) s.t1 = Date.now(); });
     if (runView === v) { runView = null; renderRunCard(); }
     v.dots.remove();
@@ -2687,148 +1052,21 @@
 
   // ---------- çalışma durum kartı (kapalı: tek satır; açık: adımlar + komut çıktısı) ----------
   let runView = null, runTimer = 0;
-  const rcDetail = (v) => { try { const p = localStorage.getItem('obs.runDetail'); if (p === null) return !!(v && Date.now() - v.t0 > 1200); return p === '1'; } catch { return true; } };
-  const rcSetDetail = (on) => { try { localStorage.setItem('obs.runDetail', on ? '1' : '0'); } catch { /* depolama kapalı */ } };
-  const RC_ICON = {
-    read: svg('<path d="M9.5 1.5H4.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5z"/><path d="M9.5 1.5V5H13"/>'),
-    search: svg('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/>'),
-    diff: svg('<path d="M11.5 2.5l2 2L6 12l-2.5.5L4 10z"/><path d="M2 14h5"/>'),
-    term: svg('<path d="M3 4l3 3-3 3"/><path d="M8 11h5"/>'),
-    task: svg('<path d="M3 4l2 2 3-3"/><path d="M3 11l2 2 3-3"/><path d="M9 5h4M9 12h4"/>'),
-    test: svg('<path d="M6 2h4"/><path d="M7 2v4l-3.5 6A1.5 1.5 0 0 0 4.8 14h6.4a1.5 1.5 0 0 0 1.3-2L9 6V2"/><path d="M5 11h6"/>'),
-    generic: svg('<circle cx="8" cy="8" r="3"/>'),
-  };
-  function rcStepIcon(s) {
-    const n = String(s.name || '').toLowerCase();
-    if (/test|vitest|jest|pytest|unittest/.test(n)) return RC_ICON.test;
-    if (/grep|glob|search|find|query/.test(n)) return RC_ICON.search;
-    return RC_ICON[s.kind] || RC_ICON.generic;
-  }
-  function rcStepName(s) {
-    let txt = String(s.summary || s.name || '').trim();
-    txt = txt.replace(/^[^A-Za-z0-9_$./\\:-]+/, '');
-    if (/[\\/]/.test(txt)) {
-      const parts = txt.split(/[\\/]+/).filter(Boolean);
-      const base = parts.pop() || txt;
-      const dir = parts.pop();
-      return dir ? dir + '/' + base : base;
-    }
-    return txt.replace(/^\$\s+/, '');
-  }
-  function rcStepText(s, running) {
-    const name = String(s.name || '').toLowerCase();
-    const base = rcStepName(s);
-    let verb;
-    if (/test|vitest|jest|pytest|unittest/.test(name)) verb = running ? t('rc.verbTesting') : t('rc.verbTested');
-    else if (/grep|glob|search|find|query/.test(name)) verb = running ? t('rc.verbSearching') : t('rc.verbSearched');
-    else if (s.kind === 'diff') verb = running ? t('rc.verbEditing') : t('rc.verbEdited');
-    else if (s.kind === 'term') verb = running ? t('rc.verbRunning') : t('rc.verbRan');
-    else if (s.kind === 'task') verb = t('rc.verbTask');
-    else if (s.kind === 'read') verb = running ? t('rc.verbReading') : t('rc.verbRead');
-    else verb = t('rc.verbTool');
-    return base ? verb + ' · ' + base : verb;
-  }
-  function rcHeadInfo(v) {
-    const tr = ObsRunCard.trailing(v.steps);
-    if (v.rec && v.rec.subRun) return { kind: 'task', text: ObsSubagents.text('live', I18N.language, { n: v.rec.subRun }), target: '' };
-    if (!tr.kind) return { kind: 'generic', text: t('rc.start'), target: '' };
-    const last = v.steps[v.steps.length - 1] || {};
-    const text = tr.kind === 'read' ? t('rc.read', { count: tr.count }) : t('rc.' + tr.kind);
-    const target = tr.kind === 'read' ? '' : rcStepName(last).slice(0, 48);
-    return { kind: last.kind || tr.kind, text, target };
-  }
   function renderRunCard() {
-    const box = $('#runCard'); const v = runView;
-    if (!v || v.done) { box.hidden = true; box.replaceChildren(); if (runTimer) { clearInterval(runTimer); runTimer = 0; } return; }
-    if (!runTimer) runTimer = setInterval(renderRunCard, 1000);
-    const detail = rcDetail(v); const now = Date.now();
-    box.hidden = false; box.style.setProperty('--c', v.rec.color || 'var(--accent)'); box.classList.toggle('open', detail);
-
-    const info = rcHeadInfo(v);
-    const head = el('button', 'rc-head'); head.type = 'button'; head.title = t('rc.toggle'); head.setAttribute('aria-expanded', String(detail));
-    const hLeft = el('div', 'rc-head-left');
-    const avatar = el('span', 'rc-avatar');
-    avatar.appendChild(el('span', 'rc-avatar-glyph', String(engineLabel(v.rec) || 'A').charAt(0)));
-    const act = el('span', 'rc-act'); act.innerHTML = rcStepIcon({ kind: info.kind });
-    const lbl = el('span', 'rc-label');
-    lbl.appendChild(el('span', 'rc-verb', info.text));
-    if (info.target) { const tg = el('span', 'rc-target', info.target); tg.title = info.target; lbl.appendChild(tg); }
-    hLeft.append(avatar, act, lbl);
-
-    const hRight = el('div', 'rc-head-right');
-    const timer = el('span', 'rc-time', ObsRunCard.clock(now - v.t0));
-    hRight.append(timer);
-
-    head.append(hLeft, hRight);
-    head.onclick = () => { rcSetDetail(!rcDetail(v)); renderRunCard(); };
-
-    const kids = [head];
-    if (detail) {
-      const body = el('div', 'rc-body');
-
-      const progBox = el('div', 'rc-progress-bar');
-      const progMeta = el('div', 'rc-progress-meta');
-      const modelTag = el('span', 'rc-model', v.rec.model || engineLabel(v.rec) || '');
-      const stepTxt = el('span', 'rc-step-count', v.steps.length ? t('rc.step', { n: v.steps.length }) : t('rc.start'));
-      progMeta.append(modelTag, stepTxt);
-
-      const seg = el('div', 'rc-seg');
-      const segCount = Math.max(6, Math.min(12, v.steps.length || 6));
-      const doneCount = v.steps.filter((s) => s.t1).length;
-      const liveIdx = v.steps.length && !v.steps[v.steps.length - 1].t1 ? v.steps.length - 1 : -1;
-      const ratio = (doneCount + (liveIdx >= 0 ? 0.45 : 0)) / Math.max(1, v.steps.length);
-      const fillTotal = Math.max(0, Math.min(1, ratio)) * segCount;
-      for (let i = 0; i < segCount; i++) {
-        const segEl = el('i');
-        const fill = Math.max(0, Math.min(1, fillTotal - i));
-        const bar = el('b'); bar.style.width = (fill * 100).toFixed(0) + '%';
-        segEl.appendChild(bar);
-        seg.appendChild(segEl);
-      }
-      progBox.append(progMeta, seg);
-      body.appendChild(progBox);
-
-      const list = el('div', 'rc-list');
-      v.steps.slice(-5).forEach((s) => {
-        const running = !s.t1;
-        const row = el('div', 'rc-step' + (running ? ' run' : ''));
-        const ico = el('span', 'rc-ico'); ico.innerHTML = rcStepIcon(s);
-        const sum = el('span', 'rc-sum', rcStepText(s, running)); sum.title = String(s.summary || s.name || '');
-        const dur = el('span', 'rc-dur', ObsRunCard.dur((s.t1 || now) - s.t0));
-        row.append(ico, sum, dur);
-        list.appendChild(row);
-        if (s.kind === 'term' && s.out) {
-          const o = ObsRunCard.outLines(s.out, 3);
-          const pre = el('div', 'rc-out');
-          o.lines.forEach((l) => pre.appendChild(el('div', '', l)));
-          if (o.more) pre.appendChild(el('div', 'rc-more', t('rc.more', { n: o.more })));
-          list.appendChild(pre);
-        }
-      });
-      body.appendChild(list);
-
-      const controls = el('div', 'rc-controls');
-      if (!v.term) {
-        const stopBtn = el('button', 'rc-btn stop');
-        stopBtn.type = 'button';
-        stopBtn.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6"/></svg><span>' + t('rc.stop') + '</span>';
-        stopBtn.disabled = st.running === 'pending';
-        stopBtn.onclick = (e) => { e.stopPropagation(); send(); };
-        controls.appendChild(stopBtn);
-      }
-      const openBtn = el('button', 'rc-open');
-      openBtn.type = 'button';
-      openBtn.innerHTML = '<span>' + t('rc.open') + '</span><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4"/><path d="M13 3L7 9"/><path d="M11 10v3H3V5h3"/></svg>';
-      openBtn.onclick = (e) => {
-        e.stopPropagation();
-        toggleDrawer('hudStream');
-      };
-      controls.appendChild(openBtn);
-
-      body.appendChild(controls);
-      kids.push(body);
-    }
-    box.replaceChildren(...kids);
+    ObsRunCard.renderRunCard({
+      box: $('#runCard'),
+      runView: runView,
+      runTimer: runTimer,
+      setRunTimer: (timer) => { runTimer = timer; },
+      st: st,
+      t: t,
+      el: el,
+      I18N: I18N,
+      engineLabel: engineLabel,
+      send: send,
+      toggleDrawer: toggleDrawer,
+      renderRunCard: renderRunCard
+    });
   }
 
   // ---------- olay akışı ----------
@@ -2924,6 +1162,7 @@
     if (st.running) { const id = st.running; if (id !== 'pending') { try { await api('/api/cancel', { taskId: id }); } catch { /* bitmiş olabilir */ } } return; }
     const box = $('#prompt'); const text = box.value.trim();
     if (!text) return;
+    if (typeof ObsAudioSfx !== 'undefined') ObsAudioSfx.play('start');
     box.value = ''; autosize(); hideSlash();
     runPrompt(text);
   }
@@ -2943,156 +1182,13 @@
   const effortLabel = (x) => t('effort.' + x);
   // düşünme çabası: modern yatay hassas kaydırıcı (precision slider), glowing knob, adım noktaları ve çaba etiketi
   function renderThink() {
-    const e = engineById(st.engine); const box = $('#think');
-    box.hidden = !e.efforts.length; if (!e.efforts.length) return;
-    box.style.setProperty('--c', e.color);
-    box.tabIndex = 0;
-    box.setAttribute('role', 'slider');
-    box.setAttribute('aria-label', t('effort.title'));
-    box.setAttribute('aria-valuemin', '0');
-    box.setAttribute('aria-valuemax', String(e.efforts.length - 1));
-
-    if (box.dataset.engine !== e.id) {
-      box.replaceChildren();
-      box.dataset.engine = e.id;
-
-      const ico = el('span', 'tb-ico');
-      ico.innerHTML = ICON.think;
-      box.appendChild(ico);
-
-      const slider = el('div', 'tb-slider');
-      const rail = el('div', 'tb-rail');
-      const fill = el('div', 'tb-fill');
-      rail.appendChild(fill);
-
-      const pips = el('div', 'tb-pips');
-      e.efforts.forEach((x, i) => {
-        const pip = el('span', 'tb-pip');
-        const pct = e.efforts.length > 1 ? (i / (e.efforts.length - 1)) * 100 : 0;
-        pip.style.left = pct + '%';
-        pips.appendChild(pip);
-      });
-      rail.appendChild(pips);
-
-      const knob = el('div', 'tb-knob');
-      rail.appendChild(knob);
-      slider.appendChild(rail);
-      box.appendChild(slider);
-
-      const badge = el('span', 'tb-badge');
-      box.appendChild(badge);
-    }
-
-    const idx = Math.max(0, e.efforts.indexOf(st.effort));
-    const total = e.efforts.length;
-    const pct = total > 1 ? (idx / (total - 1)) * 100 : 0;
-
-    box.setAttribute('aria-valuenow', String(idx));
-    box.setAttribute('aria-valuetext', effortLabel(st.effort));
-    box.title = t('effort.title') + ': ' + effortLabel(st.effort);
-
-    const fill = box.querySelector('.tb-fill');
-    if (fill) fill.style.width = pct + '%';
-
-    const knob = box.querySelector('.tb-knob');
-    if (knob) knob.style.left = pct + '%';
-
-    box.querySelectorAll('.tb-pip').forEach((pip, i) => {
-      pip.classList.toggle('active', i <= idx);
-      pip.classList.toggle('current', i === idx);
-    });
-
-    const badge = box.querySelector('.tb-badge');
-    if (badge) badge.textContent = effortLabel(st.effort);
-
-    box.classList.toggle('run', !!st.running);
+    ObsThinkScrub.renderThink({ st, engineById, ICON });
   }
-  let scrubbingThink = false;
-  let cachedSliderRect = null;
-
-  function calculateEffortIndex(ratio, currentIdx, total) {
-    if (total <= 1) return 0;
-    const raw = ratio * (total - 1);
-    const candidate = Math.round(raw);
-    if (currentIdx >= 0 && currentIdx < total && candidate !== currentIdx) {
-      const boundary = (currentIdx + candidate) / 2;
-      // histerezis eşiği: kaydırırken adımlar arasında gidip gelmeyi (salınım / jitter) önler
-      if (Math.abs(raw - boundary) < 0.14) {
-        return currentIdx;
-      }
-    }
-    return Math.min(total - 1, Math.max(0, candidate));
-  }
-
-  function scrubEffort(clientX, isInitial = false) {
-    const e = engineById(st.engine);
-    if (!e || !e.efforts.length) return;
-    const box = $('#think');
-    const slider = box.querySelector('.tb-slider') || box;
-    const rect = cachedSliderRect || slider.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-    const clampedX = Math.max(0, Math.min(clientX - rect.left, rect.width));
-    const ratio = clampedX / rect.width;
-    const total = e.efforts.length;
-    const curIdx = Math.max(0, e.efforts.indexOf(st.effort));
-    const idx = isInitial
-      ? Math.min(total - 1, Math.max(0, Math.round(ratio * (total - 1))))
-      : calculateEffortIndex(ratio, curIdx, total);
-    const targetEffort = e.efforts[idx];
-    if (st.effort !== targetEffort) {
-      st.effort = targetEffort;
-      saveSettings();
-      renderThink();
-    }
-  }
-
   function initThinkScrub() {
-    const box = $('#think');
-    box.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0) return;
-      const e = engineById(st.engine);
-      if (!e || !e.efforts.length) return;
-      scrubbingThink = true;
-      box.classList.add('scrubbing');
-      const slider = box.querySelector('.tb-slider') || box;
-      cachedSliderRect = slider.getBoundingClientRect();
-      try { box.setPointerCapture(ev.pointerId); } catch {}
-      scrubEffort(ev.clientX, true);
-    });
-    box.addEventListener('pointermove', (ev) => {
-      if (!scrubbingThink) return;
-      scrubEffort(ev.clientX, false);
-    });
-    const stopScrub = (ev) => {
-      if (!scrubbingThink) return;
-      scrubbingThink = false;
-      cachedSliderRect = null;
-      box.classList.remove('scrubbing');
-      try { box.releasePointerCapture(ev.pointerId); } catch {}
-      saveSettings();
-    };
-    box.addEventListener('pointerup', stopScrub);
-    box.addEventListener('pointercancel', stopScrub);
-    box.addEventListener('wheel', (ev) => {
-      const e = engineById(st.engine);
-      if (!e || !e.efforts.length) return;
-      ev.preventDefault();
-      const dir = ev.deltaY < 0 ? 1 : -1;
-      const curIdx = Math.max(0, e.efforts.indexOf(st.effort));
-      const nextIdx = Math.min(e.efforts.length - 1, Math.max(0, curIdx + dir));
-      if (nextIdx !== curIdx) {
-        st.effort = e.efforts[nextIdx];
-        saveSettings();
-        refreshControls();
-      }
-    }, { passive: false });
+    ObsThinkScrub.initThinkScrub({ st, engineById, saveSettings, refreshControls });
   }
   function thinkKey(ev) {
-    const e = engineById(st.engine); const d = ev.key === 'ArrowRight' || ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowDown' ? -1 : 0;
-    if (!d) return; ev.preventDefault();
-    const cur = e.efforts.indexOf(st.effort);
-    const i = Math.min(e.efforts.length - 1, Math.max(0, (cur >= 0 ? cur : 0) + d));
-    st.effort = e.efforts[i]; saveSettings(); refreshControls(); $('#think').focus();
+    ObsThinkScrub.thinkKey(ev, { st, engineById, saveSettings, refreshControls });
   }
   function refreshControls() {
     const e = engineById(st.engine); const m = e.models.find((x) => x.id === st.model);
@@ -3127,91 +1223,16 @@
   }
 
   // menüler: yer yoksa aşağı açılır, yükseklik sınırlanır ve kaydırılır (taşma yok)
-  function placeMenu(menu) {
-    const c = $('#composer').getBoundingClientRect();
-    const above = c.top - 12, below = innerHeight - c.bottom - 12;
-    const up = above >= 320 || above >= below;
-    menu.classList.toggle('up', up); menu.classList.toggle('down', !up);
-    menu.style.maxHeight = Math.max(160, Math.floor((up ? above : below) - 8)) + 'px';
-  }
-  function openAttachMenu() {
-    const m = $('#attachMenu');
-    if (!m.hidden) { m.hidden = true; return; }
-    closeMenus();
-    m.hidden = false;
-    placeMenu(m);
-  }
-  function closeMenus() { $('#modelMenu').hidden = true; $('#projectMenu').hidden = true; $('#attachMenu').hidden = true; hideSlash(); }
-  function pick(engineId, modelId) {
-    const e = engineById(engineId); st.engine = engineId; st.model = modelId;
-    if (!e.efforts.includes(st.effort)) st.effort = e.efforts.includes('medium') ? 'medium' : e.efforts[0] || '';
-    if (!e.write) st.mode = 'read';
-    st.team = ''; saveSettings(); refreshControls(); openModelMenu(true);
-  }
-  function openModelMenu(keep) {
-    const menu = $('#modelMenu');
-    if (!keep && !menu.hidden) { menu.hidden = true; return; }
-    const keepScroll = menu.scrollTop;
-    $('#projectMenu').hidden = true; hideSlash(); menu.replaceChildren();
-    const ab = el('button', 'item auto'); ab.type = 'button'; ab.setAttribute('role', 'option');
-    const ad = el('span', 'dot'); ad.style.setProperty('--c', 'var(--accent)');
-    const at = el('span'); at.append(el('div', 't', t('team.auto')), el('div', 's', t('team.autoSub')));
-    const ack = el('span', 'check'); if (st.team === 'auto') ack.innerHTML = ICON.check;
-    ab.append(ad, at, ack); ab.onclick = () => { st.team = 'auto'; saveSettings(); refreshControls(); openModelMenu(true); }; menu.appendChild(ab);
-    // takım başlıkları (renk noktalı): turuncu, mavi, kırmızı, siyah
-    const groups = (st.cfg.teams || []).map((tm) => ({ tm, list: st.cfg.engines.filter((x) => x.team === tm.id) })).filter((g) => g.list.length);
-    groups.forEach(({ tm, list }) => {
-      const th = el('div', 'mgroup team'); const td = el('span', 'dot'); td.style.setProperty('--c', tm.color); th.append(td, document.createTextNode(t(tm.labelKey))); menu.appendChild(th);
-      list.forEach((e) => {
-      e.models.forEach((m) => {
-        const blocked = !e.installed ? t('status.notInstalled') : e.limitedUntil ? t('status.limited') : '';
-        const b = el('button', 'item'); b.type = 'button'; b.disabled = !!blocked; b.setAttribute('role', 'option');
-        const dot = el('span', 'dot'); dot.style.setProperty('--c', e.color);
-        const txt = el('span'); txt.append(el('div', 't', m.label), el('div', 's', t(m.sub)));
-        if (blocked) txt.appendChild(el('div', 'b', blocked));
-        const ck = el('span', 'check'); if (st.team !== 'auto' && e.id === st.engine && m.id === st.model) ck.innerHTML = ICON.check;
-        b.append(dot, txt, ck); b.onclick = () => pick(e.id, m.id); menu.appendChild(b);
-      });
-      });
-    });
-    menu.hidden = false; placeMenu(menu); menu.scrollTop = keepScroll;
-  }
+  const composerCtx = () => ({ st, engineById, saveSettings, refreshControls, ICON });
+  function placeMenu(menu) { return ObsComposerMenus.placeMenu(menu); }
+  function openAttachMenu() { return ObsComposerMenus.openAttachMenu(); }
+  function closeMenus() { return ObsComposerMenus.closeMenus(); }
+  function pick(engineId, modelId) { return ObsComposerMenus.pick(engineId, modelId, composerCtx()); }
+  function openModelMenu(keep) { return ObsComposerMenus.openModelMenu(keep, composerCtx()); }
   function openProjectMenu() {
-    const menu = $('#projectMenu');
-    if (!menu.hidden) { menu.hidden = true; return; }
-    $('#modelMenu').hidden = true; hideSlash(); menu.replaceChildren();
-    st.cfg.projects.forEach((p) => {
-      const b = el('button', 'item'); b.type = 'button';
-      const ic = el('span', 'ico'); ic.innerHTML = ICON.folder;
-      const txt = el('span'); txt.append(el('div', 't', p.name), el('div', 's', p.path));
-      const ck = el('span', 'check'); if (p.path === st.cwd) ck.innerHTML = ICON.check;
-      b.append(ic, txt, ck); b.onclick = () => { st.cwd = p.path; saveSettings(); refreshControls(); closeMenus(); };
-      if (p.custom) { // elle eklenen klasör: listeden çıkarılabilir (diskteki klasöre dokunulmaz)
-        const x = el('span', 'rm'); x.setAttribute('role', 'button'); x.title = t('project.remove'); x.innerHTML = ICON.x;
-        x.onclick = async (ev) => { ev.stopPropagation(); try { await api('/api/folders/remove', { path: p.path }); await refreshConfig(); menu.hidden = true; openProjectMenu(); } catch { /* yoksay */ } };
-        b.appendChild(x);
-      }
-      menu.appendChild(b);
+    ObsProjectTree.openProjectMenu({
+      st, api, apiMsg, t, el, ICON, saveSettings, refreshControls, refreshConfig, closeMenus, placeMenu
     });
-    if (st.cfg.remote) { menu.hidden = false; placeMenu(menu); return; } // klasör ekleme yalnızca yerel sayfada
-    const add = el('button', 'item add'); add.type = 'button';
-    const ai = el('span', 'ico'); ai.innerHTML = ICON.plus; add.append(ai, el('span', 't', t('project.add')));
-    add.onclick = (ev) => {
-      ev.stopPropagation();
-      const input = el('input', 'addin'); input.type = 'text'; input.spellcheck = false; input.placeholder = t('project.addPlaceholder');
-      const err = el('div', 'adderr');
-      const row = el('div', 'addrow'); row.append(input, err); add.replaceWith(row); input.focus();
-      input.onkeydown = async (e2) => {
-        if (e2.key === 'Escape') { e2.stopPropagation(); menu.hidden = true; return; }
-        if (e2.key !== 'Enter' || !input.value.trim()) return;
-        try {
-          const r = await api('/api/folders', { path: input.value.trim() });
-          await refreshConfig(); st.cwd = r.path; saveSettings(); refreshControls(); closeMenus();
-        } catch (e3) { err.textContent = e3.info ? apiMsg(e3) : String(e3.message || e3); }
-      };
-    };
-    menu.appendChild(add);
-    menu.hidden = false; placeMenu(menu);
   }
   function toggleMode() { if (canWrite(engineById(st.engine))) { st.mode = st.mode === 'write' ? 'read' : 'write'; refreshControls(); } }
 
@@ -3225,23 +1246,10 @@
     { id: 'history', run: () => toggleNav() },
     { id: 'copy', run: () => { const b = [...(chat ? chat.messages : [])].reverse().find((m) => m.r === 'b'); if (b) copyText(fullText(b)); } }
   ];
-  const cmdName = (c) => t('slashName.' + c.id);
-  let slashIdx = 0, slashList = [];
-  function hideSlash() { $('#slashMenu').hidden = true; slashList = []; }
-  function updateSlash() {
-    const v = $('#prompt').value;
-    if (!/^\/[^\s]*$/.test(v)) { hideSlash(); return; }
-    slashList = COMMANDS.filter((c) => cmdName(c).startsWith(v.toLowerCase()));
-    if (!slashList.length) { hideSlash(); return; }
-    slashIdx = Math.min(slashIdx, slashList.length - 1);
-    const menu = $('#slashMenu'); menu.replaceChildren();
-    slashList.forEach((c, i) => {
-      const b = el('button', 'item' + (i === slashIdx ? ' sel' : '')); b.type = 'button';
-      b.append(el('span', 't', cmdName(c)), el('span', 's', t('slash.' + c.id))); b.onclick = () => runSlash(c); menu.appendChild(b);
-    });
-    $('#modelMenu').hidden = true; $('#projectMenu').hidden = true; menu.hidden = false; placeMenu(menu);
-  }
-  function runSlash(c) { $('#prompt').value = ''; autosize(); hideSlash(); c.run(); }
+  const cmdName = (c) => ObsComposerMenus.cmdName(c);
+  function hideSlash() { return ObsComposerMenus.hideSlash(); }
+  function updateSlash() { return ObsComposerMenus.updateSlash(COMMANDS, runSlash); }
+  function runSlash(c) { return ObsComposerMenus.runSlash(c, autosize); }
 
   // ---------- kenar çubuğu, tema, dil ----------
   const narrow = () => window.matchMedia('(max-width: 860px)').matches;
@@ -3267,28 +1275,9 @@
   }
 
   // kahve fincanı: yalnızca Claude sohbetinde görünür; duman = istem önbelleği (prompt cache) hâlâ sıcak
-  let cupFrame = 0;
-  const cupOn = () => lsGet('obs-cup') !== '0'; // varsayılan: görünür
-  function refreshCupBtn() {
-    const b = $('#cupBtn'), label = t(cupOn() ? 'cup.hide' : 'cup.show');
-    b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(cupOn())); b.classList.toggle('off', !cupOn());
-  }
-  /** önbellek durumu (TAHMİN: son yanıt zamanına göre). Süre ObsCtx.CACHE_TTL_MS'tedir (web/context.js). Claude dışı motorda null. */
-  function cacheInfo() {
-    const lastBot = chat && [...chat.messages].reverse().find((m) => m.r === 'b');
-    if (st.engine !== 'claude' || !lastBot || lastBot.engine !== 'claude') return null;
-    const ttl = ObsCtx.CACHE_TTL_MS, now = Date.now(), busy = !!st.running;
-    const state = ObsCup.stateOf(chat.updated, now, ttl, busy);
-    const left = Math.max(0, Math.ceil((chat.updated + ttl - now) / 1000));
-    return { state, busy, time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') };
-  }
-  // fincan yazı kutusu alt çubuğunda (model rozetinin yanında); yalnızca motor Claude iken, üst çubukta yalnız aç/kapa anahtarı
-  function refreshCup() {
-    const cv = $('#cup'); const ci = cupOn() ? cacheInfo() : null;
-    if (!ci) { cv.hidden = true; return; }
-    cv.hidden = false; ObsCup.draw(cv, ci.state, cupFrame++);
-    cv.title = ci.busy || ci.state === 'cold' ? '' : t('cup.tip', { time: ci.time });
-  }
+  const cupOn = () => ObsCup.cupOn();
+  function refreshCupBtn() { ObsCup.refreshCupBtn($('#cupBtn'), t); }
+  function refreshCup() { ObsCup.refreshCup($('#cup'), chat, st, ObsCtx.CACHE_TTL_MS, t); }
 
   async function refreshConfig() { try { st.cfg = await api('/api/config'); renderEngineStatus(); } catch { /* sunucu yok */ } }
 
@@ -3417,9 +1406,17 @@
     main().addEventListener('scroll', onScroll, { passive: true });
     $('#prompt').addEventListener('input', autosize);
     $('#prompt').addEventListener('keydown', (ev) => {
-      if (slashList.length && !$('#slashMenu').hidden) {
-        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); slashIdx = (slashIdx + (ev.key === 'ArrowDown' ? 1 : slashList.length - 1)) % slashList.length; updateSlash(); return; }
-        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); runSlash(slashList[slashIdx]); return; }
+      const sList = ObsComposerMenus.getSlashList();
+      let sIdx = ObsComposerMenus.getSlashIdx();
+      if (sList.length && !$('#slashMenu').hidden) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          sIdx = (sIdx + (ev.key === 'ArrowDown' ? 1 : sList.length - 1)) % sList.length;
+          ObsComposerMenus.setSlashIdx(sIdx);
+          updateSlash();
+          return;
+        }
+        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); runSlash(sList[sIdx]); return; }
       }
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); }
     });

@@ -17,7 +17,8 @@ ObsI18n.addResources('en', {
     isolated: 'This task runs in an isolated worktree: {{branch}}. The main folder belongs to another writer.'
   },
   perm: { request: 'Approval Request', approve: '✓ Allow (Yes)', reject: '✗ Deny (No)', approved: '✓ Allowed', rejected: '✗ Denied' },
-  nav: { newChat: 'New chat', toggle: 'Show or hide history', history: 'Chat history', office: 'Nexus 3D Office' },
+  nav: { newChat: 'New chat', tempChat: 'Temporary chat', toggle: 'Show or hide history', history: 'Chat history', office: 'Nexus 3D Office' },
+  temp: { banner: 'Temporary Chat', title: 'Temporary chat', hint: 'This session is not saved to history or Obsidian. It disappears when you leave.' },
   rc: { start: 'Starting…', read: 'Reading {{count}} files', term: 'Running command', diff: 'Editing files', task: 'Running subtask', generic: 'Using a tool', step: 'Step {{n}}', more: '… +{{n}} lines', stop: 'Stop', verbRead: 'Read', verbReading: 'Reading', verbEdited: 'Edited', verbEditing: 'Editing', verbRan: 'Ran', verbRunning: 'Running', verbSearched: 'Searched', verbSearching: 'Searching', verbTested: 'Tests passed', verbTesting: 'Testing', verbTask: 'Subtask', verbTool: 'Tool', toggle: 'Show or hide detailed view', open: 'Open run' },
   empty: { title: 'What should we get done?' },
   composer: { placeholder: 'Type something', label: 'Prompt', send: 'Send', stop: 'Stop' },
@@ -32,11 +33,11 @@ ObsI18n.addResources('en', {
   jump: 'Jump to latest',
   effort: { title: 'Thinking effort', none: 'not available for this engine', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Xhigh', max: 'Max', ultra: 'Ultra' },
   status: { notInstalled: 'not installed', limited: 'quota reached', limitUntil: '{{engine}} · limit until {{time}}', engines: 'Engine status' },
-  term: { title: 'Terminal sessions', live: 'live', liveOnly: 'Running' },
+  term: { title: 'Terminal sessions', live: 'live', liveOnly: 'Running', kill: 'stop' },
   history: { today: 'Today', yesterday: 'Yesterday', older: 'Earlier', delete: 'Delete chat', untitled: 'Chat', rename: 'Rename' },
   time: { now: 'now', min: '{{n}} min', hour: '{{n}} h', minutes_one: '{{count}} min', minutes_other: '{{count}} min', hours_one: '{{count}} hour', hours_other: '{{count}} hours' },
-  slash: { model: 'Choose the model', new: 'Start a new chat', folder: 'Choose the working folder', write: 'Turn write mode on or off', history: 'Show or hide chat history', copy: 'Copy the last answer to the clipboard' },
-  slashName: { model: '/model', new: '/new', folder: '/folder', write: '/write', history: '/history', copy: '/copy' },
+  slash: { model: 'Choose the model', new: 'Start a new chat', temp: 'Toggle temporary chat mode', folder: 'Choose the working folder', write: 'Turn write mode on or off', history: 'Show or hide chat history', copy: 'Copy the last answer to the clipboard' },
+  slashName: { model: '/model', new: '/new', temp: '/temp', folder: '/folder', write: '/write', history: '/history', copy: '/copy' },
   meta: { sec: '{{n}} s', in: 'in {{n}}', out: 'out {{n}}' },
   retry: { label: 'Try another engine:' },
   notice: {
@@ -71,6 +72,12 @@ ObsI18n.addResources('en', {
     no_host: 'Tailscale address not found: sign in to Tailscale.',
     wrong_account: 'This Tailscale account is not the paired account.',
     pair_bad: 'Wrong code.', pair_expired: 'The code expired.', pair_locked: 'Too many wrong attempts.',
+    bad_session: 'Invalid session id.',
+    bad_terminal: 'Invalid terminal id.',
+    terminal_disabled: 'Browser terminal is disabled (OBS_TERMINAL=0).',
+    too_many_terminals: 'At most 4 terminals can be open at once.',
+    cwd_not_allowed: 'The folder is outside the allowed roots.',
+    terminal_failed: 'Could not open the terminal.',
     cwd_forbidden: 'The working folder is outside the allowed roots. Use "Add folder" in the menu.',
     snap_missing: 'Snapshot not found (git may have cleaned it up).',
     not_git: 'This folder is not a git repository: files cannot be restored.',
@@ -100,6 +107,7 @@ ObsI18n.addResources('en', {
   ctx: { btn: 'Context', title: 'Context info', engine: 'Engine and team', model: 'Model', effort: 'Effort', cwd: 'Working folder', session: 'Session id', messages: 'Messages', tokens: 'Tokens (estimate)', tokensVal: 'in {{tin}} · out {{tout}}', cache: 'Cache (estimate)', cacheEmpty: 'none yet', cacheOff: 'Claude Code only', cacheHot: 'warm, {{time}} left', cacheCold: 'gone cold', none: '-', auto: 'Automatic routing is on', close: 'Close' },
   foot: { cwdLocked: 'The folder of this session is not among the allowed folders, message not sent ({{cwd}}). Add the folder and retry.', busy: 'You cannot switch chats while a task is running.', disconnected: 'Connection lost, retrying...', startFailed: 'Could not start: {{msg}}', writeOn: 'Write is on.' },
   engines: {
+    lmstudio: { note: 'Local LM Studio server: answers with the loaded model, writes no files, runs no shell commands.' },
     commandcode: { note: 'Reads files and answers in plan mode.' },
     cline: { note: 'Act mode edits files; plan mode is read-only. Auto-approve is on.' },
     claude: { note: 'Permissions cannot be asked in headless mode: read and answer only.' },
@@ -108,6 +116,7 @@ ObsI18n.addResources('en', {
     agy: { note: 'No write permission in headless mode. Use sparingly.' }
   },
   models: {
+    local: 'Local LM Studio model',
     cliDefault: 'Model configured in the CLI',
     sonnet: 'Everyday coding and agent work',
     opus: 'Flagship for complex work',
@@ -117,7 +126,7 @@ ObsI18n.addResources('en', {
     gemini4argon: 'Google, reasoning & multimodal model',
     gemini38flash: 'Google, official agy.exe'
   },
-  office: { navigation: 'Scroll or use arrow keys for more desks', subagent: 'Subagent', pendingSession: 'Session pending', openSession: 'Open live session', console: 'Task log' },
+  office: { navigation: 'Scroll or use arrow keys for more desks', subagent: 'Subagent', openTerminal: 'Open in terminal', openTerminalHint: 'Opens the same session in a Windows Terminal tab (session resume, not process attach)', openTerminalDone: 'Terminal opened', openTerminalShell: 'Shell opened: this engine has no session resume', openBrowserTerminal: 'Terminal in browser', openBrowserTerminalHint: 'Attaches a real TTY to the same session inside the browser (xterm + PTY)', pendingSession: 'Session pending', openSession: 'Open live session', console: 'Task log' },
   acc: { btn: 'Accounts', title: 'Account Management' },
   lib: { loading: 'Loading...', error: 'Failed to load library.', empty: 'No library items yet.', openSource: 'Open Source', openOriginal: 'Open Original', close: 'Close', prev: 'Previous', next: 'Next' },
   arc: { title: 'Archive', empty: 'No archived chats or sessions.' },

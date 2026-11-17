@@ -45,6 +45,7 @@
     list: function () { return read().sort(function (a, b) { return b.updated - a.updated; }); },
     get: function (id) { return read().filter(function (c) { return c.id === id; })[0] || null; },
     save: function (chat) {
+      if (!chat || chat.ephemeral) return;
       var chats = read().filter(function (c) { return c.id !== chat.id; });
       chat.updated = Date.now();
       chats.push(slim(chat));
