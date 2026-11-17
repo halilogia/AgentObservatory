@@ -55,6 +55,7 @@ async function main(): Promise<void> {
     const cwdFlag = take('--cwd');
     const timeoutFlag = take('--timeout');
     const leaseFlag = take('--lease');
+    const modelFlag = take('--model');
     const readOnly = rest.includes('--read-only') && rest.splice(rest.indexOf('--read-only'), 1).length > 0;
     const sep = rest.indexOf('--');
     if (sep >= 0) rest.splice(sep, 1);
@@ -75,6 +76,7 @@ async function main(): Promise<void> {
         cwd: cwdFlag ? path.resolve(cwdFlag) : process.cwd(),
         timeoutSeconds: Number(timeoutFlag) > 0 ? Number(timeoutFlag) : 300,
         sandbox: readOnly ? 'read-only' : 'workspace-write',
+        model: modelFlag,
         repoLease: leaseFlag as any
       });
       console.log('\n' + paint('bold', 'Nihai Yanıt:'));
@@ -104,6 +106,29 @@ async function main(): Promise<void> {
     }
     inspectTask(taskId);
     process.exit(0);
+  } else if (command === 'wait') {
+    const taskId = args[1];
+    const timeoutSec = Number(args[2]) || 1800;
+    if (!taskId) {
+      console.error(paint('red', 'Kullanım: observatory wait <taskId> [timeout_seconds]'));
+      process.exit(1);
+    }
+    const start = Date.now();
+    while (true) {
+      const summary = globalStore.getTask(taskId);
+      if (summary && (summary.status === 'completed' || summary.status === 'failed' || summary.status === 'cancelled')) {
+        const dur = summary.durationMs ? ((summary.durationMs / 1000).toFixed(1) + 's') : '0s';
+        console.log(`[Observatory] Task ${taskId} ${summary.status} in ${dur} (Ajan: ${summary.agent})`);
+        if (summary.error) console.error(paint('red', `Hata: ${summary.error}`));
+        if (summary.assistantText) console.log(summary.assistantText.trim());
+        process.exit(summary.status === 'completed' ? 0 : 1);
+      }
+      if ((Date.now() - start) / 1000 > timeoutSec) {
+        console.error(paint('red', `[Observatory] Zaman aşımı (${timeoutSec}s): Görev ${taskId} bitmedi.`));
+        process.exit(2);
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
   } else if (command === 'mcp') {
     const { startMcpServer } = await import('./mcp/mcp_server.ts');
     await startMcpServer();
@@ -121,9 +146,24 @@ async function main(): Promise<void> {
   } else if (command === 'ingest') {
     const { runIngest } = await import('./ingest/index.ts');
     await runIngest(args.slice(1));
-  } else if (command === 'chat') {
-    const { runChat } = await import('./ui/transcript.ts');
-    await runChat(args.slice(1));
+  } else if (command === 'chat' || command === 'repl') {
+    const rest = args.slice(1);
+    const valueFlags = ['--skin', '--agent', '--model', '--cwd', '--lease', '--timeout', '--effort'];
+    const positional = rest.filter((a, i) => !a.startsWith('--') && !valueFlags.includes(rest[i - 1]));
+    const wantTranscript = rest.includes('--transcript') || rest.includes('--follow') || positional.length > 0;
+    const interactive = !!process.stdin.isTTY && !!process.stdout.isTTY;
+    const wantPlain = rest.includes('--plain') || rest.includes('--repl') || command === 'repl';
+    if (!wantTranscript && interactive && !wantPlain) {
+      const { parseState } = await import('./ui/chat_repl.ts');
+      const { runCliTui } = await import('./ui/cli_tui.ts');
+      await runCliTui(parseState(rest));
+    } else if (interactive || wantPlain) {
+      const { runChatRepl } = await import('./ui/chat_repl.ts');
+      await runChatRepl(rest.filter((a) => a !== '--repl'));
+    } else {
+      const { runChat } = await import('./ui/transcript.ts');
+      await runChat(rest.filter((a) => a !== '--transcript'));
+    }
   } else if (command === 'doctor') {
     const { runDoctor } = await import('./commands/doctor.ts');
     await runDoctor(args.slice(1));
@@ -175,6 +215,13 @@ async function main(): Promise<void> {
       console.log(paint('green', `✔ "${nameArg}" hesabı havuzdan kaldırıldı.`));
     }
     process.exit(0);
+  } else if (command === 'daemon' || command === 'scheduler') {
+    const { startSchedulerDaemon } = await import('./core/scheduled_tasks.ts');
+    console.log(paint('green', '⏱️ Agent Observatory Background Scheduler Daemon started.'));
+    console.log(paint('gray', 'Monitoring scheduled tasks every 10s... Press Ctrl+C to stop.'));
+    startSchedulerDaemon();
+    // Keep process alive indefinitely
+    setInterval(() => {}, 60000);
   } else {
     console.log(paint('bold', '🔭 Agent Observatory CLI (TypeScript)'));
     console.log('Kullanım:');
@@ -185,7 +232,8 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts mcp                     - Antigravity MCP sunucu modu');
     console.log('  node --experimental-strip-types src/cli.ts web [--port 8788]       - Sohbet arayüzü (model seçici: Claude Code, Codex, OpenCode, agy)');
     console.log('  node --experimental-strip-types src/cli.ts ingest [--follow] [--sources claude,codex,opencode,agy,commandcode,cline] [--backfill] - Elle başlatılan oturumları (Tier 3) olay deposuna ekler');
-    console.log('  node --experimental-strip-types src/cli.ts chat [taskId|latest] [--follow] [--skin X] - Oturumu ajanın CLI görünümünde gösterir');
+    console.log('  node --experimental-strip-types src/cli.ts chat                    - İnteraktif REPL (TTY): prompt döngüsü, /agent /model /cwd /lease /sessions');
+    console.log('  node --experimental-strip-types src/cli.ts chat <taskId|latest> [--follow] [--skin X] - Oturum dökümünü ajanın CLI görünümünde gösterir (salt okunur)');
     console.log('  node --experimental-strip-types src/cli.ts doctor [--live]        - Kurulu ajanları ve (--live) gerçek yanıtı denetler');
     console.log('  node --experimental-strip-types src/cli.ts serve [--port 8787]     - Olayları HTTP + SSE ile yayınlar');
     console.log('  node --experimental-strip-types src/cli.ts accounts <list|save|switch|clear|remove> [agy|claude] [ad] - Çoklu hesap havuzu ve kota failover yönetimi');

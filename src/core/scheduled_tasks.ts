@@ -340,23 +340,34 @@ export async function executeScheduledTask(task: ScheduledTask): Promise<boolean
 let daemonTimer: NodeJS.Timeout | null = null;
 
 /**
- * Starts the in-process scheduler daemon that evaluates pending tasks every 10s
+ * Checks all pending tasks and executes any that are due or past-due
+ */
+export async function checkAndRunDueTasks(): Promise<void> {
+  const tasks = getScheduledTasks();
+  const now = Date.now();
+
+  for (const t of tasks) {
+    if (t.status === 'PENDING' && t.nextRunAt) {
+      const triggerTime = new Date(t.nextRunAt).getTime();
+      if (now >= triggerTime) {
+        console.log(`[DAEMON] Task due for execution: "${t.title}" (scheduled: ${t.nextRunAt}, now: ${new Date().toISOString()})`);
+        await executeScheduledTask(t);
+      }
+    }
+  }
+}
+
+/**
+ * Starts the in-process scheduler daemon that evaluates pending tasks immediately and then every 10s
  */
 export function startSchedulerDaemon(): void {
   if (daemonTimer) return;
 
-  daemonTimer = setInterval(async () => {
-    const tasks = getScheduledTasks();
-    const now = Date.now();
+  // Run immediate catch-up pass on startup
+  checkAndRunDueTasks().catch(err => console.error('[DAEMON ERROR]', err));
 
-    for (const t of tasks) {
-      if (t.status === 'PENDING' && t.nextRunAt) {
-        const triggerTime = new Date(t.nextRunAt).getTime();
-        if (now >= triggerTime) {
-          await executeScheduledTask(t);
-        }
-      }
-    }
+  daemonTimer = setInterval(async () => {
+    await checkAndRunDueTasks();
   }, 10000);
 }
 
