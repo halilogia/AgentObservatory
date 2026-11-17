@@ -2100,22 +2100,28 @@
     panel.replaceChildren();
 
     const head = el('div', 'hud-section-head');
-    const left = el('div', 'hud-section-title', '📅 Planlanmış Görevler & Zamanlayıcı (Google Schedule Cockpit)');
+    const left = el('div', 'hud-section-title', '⏱️ Planlanmış Görevler (Google Schedule & Timeline)');
     const right = el('div', 'hud-section-actions');
 
-    const viewToggleBtn = el('button', 'hud-btn btn-primary', scheduleViewMode === 'calendar' ? '📋 Liste & Form Görünümü' : '📅 Google Takvim Görünümü');
-    viewToggleBtn.type = 'button';
-    viewToggleBtn.onclick = () => {
-      scheduleViewMode = scheduleViewMode === 'calendar' ? 'list' : 'calendar';
-      renderHudSchedule();
-    };
-    right.appendChild(viewToggleBtn);
+    // 3-way Mode Switcher (Google Schedule Week, Today Day-Schedule, Form & List)
+    const btnWeek = el('button', `hud-btn${scheduleViewMode === 'schedule-week' ? ' btn-primary' : ''}`, '🗓️ 7-Günlük Schedule');
+    btnWeek.type = 'button';
+    btnWeek.onclick = () => { scheduleViewMode = 'schedule-week'; renderHudSchedule(); };
 
-    const refreshBtn = el('button', 'hud-btn', '🔄 Yenile');
+    const btnDay = el('button', `hud-btn${scheduleViewMode === 'schedule-day' ? ' btn-primary' : ''}`, '📅 Bugün (Saat Saat)');
+    btnDay.type = 'button';
+    btnDay.onclick = () => { scheduleViewMode = 'schedule-day'; renderHudSchedule(); };
+
+    const btnList = el('button', `hud-btn${scheduleViewMode === 'list' ? ' btn-primary' : ''}`, '📋 Form & Liste');
+    btnList.type = 'button';
+    btnList.onclick = () => { scheduleViewMode = 'list'; renderHudSchedule(); };
+
+    const refreshBtn = el('button', 'hud-btn', '🔄');
     refreshBtn.type = 'button';
+    refreshBtn.title = 'Yenile';
     refreshBtn.onclick = async () => { await fetchScheduledTasks(); renderHudSchedule(); };
-    right.appendChild(refreshBtn);
 
+    right.append(btnWeek, btnDay, btnList, refreshBtn);
     head.append(left, right);
     panel.appendChild(head);
 
@@ -2145,7 +2151,7 @@
               ${nextTask.loopUntilRateLimit ? '<span class="hud-badge hud-badge-loop">🔁 LOOP</span>' : ''}
               <strong>${nextTask.title}</strong>
             </div>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Hedef Zaman: ${targetDate.toLocaleString('tr-TR')} • Dizin: ${nextTask.cwd ? nextTask.cwd.split(/[\\\\/]/).pop() : 'Default'}</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Hedef: ${targetDate.toLocaleString('tr-TR')} • Dizin: ${nextTask.cwd ? nextTask.cwd.split(/[\\\\/]/).pop() : 'Default'}</div>
           </div>
         </div>
         <div style="font-weight:700;color:var(--accent);font-size:13px;padding:4px 10px;background:var(--sunken);border-radius:6px;border:1px solid var(--border);">
@@ -2155,21 +2161,39 @@
       panel.appendChild(banner);
     }
 
-    // --- VIEW 1: GOOGLE CALENDAR GRID ---
-    if (scheduleViewMode === 'calendar') {
+    const now = new Date();
+    const startHour = 6;  // Timeline starts at 06:00
+    const endHour = 24;   // Timeline ends at 24:00 (18 hours total)
+    const slotHeight = 52; // 52px per hour
+    const totalTimelineHeight = (endHour - startHour) * slotHeight;
+
+    // Helper: calculate top px offset from HH:MM
+    const timeToPx = (hour, minute) => {
+      const hClamped = Math.max(startHour, Math.min(endHour, hour));
+      const m = Math.max(0, Math.min(59, minute));
+      return ((hClamped - startHour) * 60 + m) * (slotHeight / 60);
+    };
+
+    // Calculate current live time red line position
+    const currentHour = now.getHours();
+    const currentMin = now.getMinutes();
+    const currentFormatted = `${String(currentHour).padStart(2, '0')}:${String(currentMin).padStart(2, '0')}`;
+    const nowLineTop = (currentHour >= startHour && currentHour < endHour) ? timeToPx(currentHour, currentMin) : null;
+
+    // --- VIEW 1: GOOGLE SCHEDULE 7-DAY TIMELINE ---
+    if (scheduleViewMode === 'schedule-week') {
       const calBox = el('div', 'hud-block');
       const calHead = el('div', 'hud-block-head');
-      calHead.appendChild(el('span', 'hud-block-title', '🗓️ Haftalık 7 Günlük Görev Akışı (Google Calendar View)'));
+      calHead.appendChild(el('span', 'hud-block-title', '⏱️ 7-Günlük Google Schedule (Haftalık Zaman Çizelgesi & Kırmızı Canlı Çizgi)'));
       
-      const newBtn = el('button', 'hud-btn btn-sm btn-primary', '➕ Yeni Görev Ekle');
+      const newBtn = el('button', 'hud-btn btn-sm btn-primary', '➕ Yeni Görev Planla');
       newBtn.type = 'button';
       newBtn.onclick = () => { scheduleViewMode = 'list'; renderHudSchedule(); };
       calHead.appendChild(newBtn);
       calBox.appendChild(calHead);
 
-      // Determine current week days (Monday - Sunday)
-      const now = new Date();
-      const currentDay = now.getDay(); // 0: Sun, 1: Mon, ...
+      // Determine week days (Monday - Sunday)
+      const currentDay = now.getDay();
       const mondayOffset = currentDay === 0 ? -6 : 1 - currentDay;
       const monday = new Date(now);
       monday.setDate(now.getDate() + mondayOffset);
@@ -2185,82 +2209,270 @@
           dayIndex: (i + 1) % 7, // 1: Mon, 2: Tue, ..., 0: Sun
           name: dayNames[i],
           dateNum: d.getDate(),
-          month: d.getMonth() + 1,
           isToday,
           fullDate: d
         });
       }
 
-      // Calendar Grid Layout
-      const grid = el('div', 'hud-cal-grid');
-      // Corner Header
-      const corner = el('div', 'hud-cal-day-head');
-      corner.textContent = 'Saat';
-      corner.style.color = 'var(--muted)';
-      grid.appendChild(corner);
+      // Sticky Header Row for Days
+      const headerRow = el('div', '');
+      headerRow.style.display = 'flex';
+      headerRow.style.background = 'var(--sunken)';
+      headerRow.style.border = '1px solid var(--border)';
+      headerRow.style.borderRadius = '8px 8px 0 0';
+      headerRow.style.borderBottom = 'none';
 
-      // 7 Day Headers
+      const corner = el('div', '', 'Saat');
+      corner.style.width = '65px';
+      corner.style.flexShrink = '0';
+      corner.style.padding = '8px 6px';
+      corner.style.textAlign = 'right';
+      corner.style.fontSize = '11px';
+      corner.style.fontWeight = '600';
+      corner.style.color = 'var(--muted)';
+      corner.style.borderRight = '1px solid var(--border)';
+      headerRow.appendChild(corner);
+
+      const daysHeader = el('div', '');
+      daysHeader.style.flexGrow = '1';
+      daysHeader.style.display = 'grid';
+      daysHeader.style.gridTemplateColumns = 'repeat(7, 1fr)';
+
       weekDays.forEach(wd => {
         const dHead = el('div', `hud-cal-day-head${wd.isToday ? ' today' : ''}`);
-        dHead.innerHTML = `<div>${wd.name} ${wd.dateNum}</div>${wd.isToday ? '<div style="font-size:9px;color:var(--accent);">● BUGÜN</div>' : ''}`;
-        grid.appendChild(dHead);
+        dHead.style.borderBottom = 'none';
+        dHead.innerHTML = `<div style="font-weight:700;">${wd.name} ${wd.dateNum}</div>${wd.isToday ? '<div style="font-size:9px;color:#ef4444;font-weight:700;">● BUGÜN</div>' : ''}`;
+        daysHeader.appendChild(dHead);
       });
+      headerRow.appendChild(daysHeader);
+      calBox.appendChild(headerRow);
 
-      // Hour rows from 08:00 to 22:00 (every 2 hours)
-      const hourSlots = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
-      hourSlots.forEach(slotHour => {
-        const hNum = parseInt(slotHour, 10);
-        // Time Label
-        const timeCell = el('div', 'hud-cal-time-slot');
-        timeCell.textContent = slotHour;
-        grid.appendChild(timeCell);
+      // Scrollable Timeline Container
+      const scrollArea = el('div', 'hud-schedule-scroll');
+      scrollArea.style.borderRadius = '0 0 8px 8px';
 
-        // 7 Day Cells
-        weekDays.forEach(wd => {
-          const cell = el('div', 'hud-cal-cell');
-          cell.style.position = 'relative';
+      const timelineWrap = el('div', '');
+      timelineWrap.style.display = 'flex';
+      timelineWrap.style.position = 'relative';
+      timelineWrap.style.height = `${totalTimelineHeight}px`;
 
-          // Match tasks that fall on this weekday and hour range [hNum, hNum + 2)
-          const matchedTasks = scheduleTasksData.filter(t => {
-            const nextDate = new Date(t.nextRunAt);
-            const matchesDay = nextDate.getDay() === wd.dayIndex || (t.scheduleType === 'weekly' && t.weekday === wd.dayIndex) || (t.scheduleType === 'daily');
-            const taskHour = nextDate.getHours();
-            return matchesDay && (taskHour >= hNum && taskHour < hNum + 2);
-          });
+      // 1. Left Time Slots Column (06:00 to 23:00)
+      const hoursCol = el('div', '');
+      hoursCol.style.width = '65px';
+      hoursCol.style.flexShrink = '0';
+      hoursCol.style.background = 'var(--sunken)';
+      hoursCol.style.borderRight = '1px solid var(--border)';
+      hoursCol.style.position = 'relative';
 
-          matchedTasks.forEach(task => {
-            const ev = el('div', `hud-cal-event agent-${task.agent}`);
-            const runDate = new Date(task.nextRunAt);
-            const timeStr = `${String(runDate.getHours()).padStart(2, '0')}:${String(runDate.getMinutes()).padStart(2, '0')}`;
-            ev.innerHTML = `<strong>${timeStr}</strong> ${task.title}`;
-            ev.title = `[${task.agent.toUpperCase()}] ${task.title}\nModel: ${task.model || 'Default'}\nPrompt: ${task.prompt}\nKlasör: ${task.cwd}\nDurum: ${task.status}`;
-            
-            ev.onclick = (e) => {
-              e.stopPropagation();
-              const doTrigger = confirm(`"${task.title}" görevini şimdi tetiklemek istiyor musunuz?\n(Ajan: ${task.agent}, Model: ${task.model || 'Default'})`);
-              if (doTrigger) {
-                fetch('/api/scheduled/trigger', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
-                  body: JSON.stringify({ id: task.id })
-                }).then(() => {
-                  alert('Görev tetiklendi!');
-                  setTimeout(() => { fetchScheduledTasks().then(renderHudSchedule); }, 1500);
-                });
-              }
-            };
-            cell.appendChild(ev);
-          });
+      for (let h = startHour; h < endHour; h++) {
+        const hSlot = el('div', 'hud-schedule-timeline-hour');
+        hSlot.textContent = `${String(h).padStart(2, '0')}:00`;
+        hoursCol.appendChild(hSlot);
+      }
+      timelineWrap.appendChild(hoursCol);
 
-          grid.appendChild(cell);
+      // 2. 7 Days Grid Body
+      const gridBody = el('div', '');
+      gridBody.style.flexGrow = '1';
+      gridBody.style.display = 'grid';
+      gridBody.style.gridTemplateColumns = 'repeat(7, 1fr)';
+      gridBody.style.position = 'relative';
+      gridBody.style.backgroundImage = 'linear-gradient(to bottom, var(--border) 1px, transparent 1px)';
+      gridBody.style.backgroundSize = `100% ${slotHeight}px`;
+
+      weekDays.forEach(wd => {
+        const col = el('div', 'hud-schedule-timeline-day-col');
+        col.style.position = 'relative';
+        col.style.height = '100%';
+
+        // Draw Live Red Now Line if this column is TODAY
+        if (wd.isToday && nowLineTop !== null) {
+          const nowLine = el('div', 'hud-cal-now-line');
+          nowLine.style.top = `${nowLineTop}px`;
+          nowLine.innerHTML = `
+            <div class="hud-cal-now-dot"></div>
+            <div class="hud-cal-now-pill">${currentFormatted}</div>
+          `;
+          col.appendChild(nowLine);
+        }
+
+        // Render Scheduled Tasks for this day
+        const matchedTasks = scheduleTasksData.filter(t => {
+          const nextDate = new Date(t.nextRunAt);
+          const matchesDay = nextDate.getDay() === wd.dayIndex || (t.scheduleType === 'weekly' && t.weekday === wd.dayIndex) || (t.scheduleType === 'daily');
+          return matchesDay;
         });
+
+        matchedTasks.forEach(task => {
+          const runDate = new Date(task.nextRunAt);
+          const tHour = runDate.getHours();
+          const tMin = runDate.getMinutes();
+          const topPx = timeToPx(tHour, tMin);
+          const evHeight = Math.max(38, Math.min(120, slotHeight * 0.85));
+
+          const ev = el('div', `hud-cal-event-absolute agent-${task.agent}`);
+          ev.style.top = `${topPx}px`;
+          ev.style.height = `${evHeight}px`;
+          const timeStr = `${String(tHour).padStart(2, '0')}:${String(tMin).padStart(2, '0')}`;
+
+          ev.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+              <span><strong>${timeStr}</strong> ${task.agent.toUpperCase()}</span>
+              ${task.loopUntilRateLimit ? '<span style="font-size:9px;background:rgba(0,0,0,0.3);padding:1px 3px;border-radius:3px;">🔁</span>' : ''}
+            </div>
+            <div style="font-size:10px;opacity:0.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${task.title}</div>
+          `;
+          ev.title = `[${task.agent.toUpperCase()}] ${task.title}\nModel: ${task.model || 'Default'}\nPrompt: ${task.prompt}\nKlasör: ${task.cwd}\nDurum: ${task.status}`;
+
+          ev.onclick = (e) => {
+            e.stopPropagation();
+            const doTrigger = confirm(`"${task.title}" görevini şimdi tetiklemek istiyor musunuz?\n(Ajan: ${task.agent}, Model: ${task.model || 'Default'})`);
+            if (doTrigger) {
+              fetch('/api/scheduled/trigger', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+                body: JSON.stringify({ id: task.id })
+              }).then(() => {
+                alert('Görev tetiklendi!');
+                setTimeout(() => { fetchScheduledTasks().then(renderHudSchedule); }, 1500);
+              });
+            }
+          };
+
+          col.appendChild(ev);
+        });
+
+        gridBody.appendChild(col);
       });
 
-      calBox.appendChild(grid);
+      timelineWrap.appendChild(gridBody);
+      scrollArea.appendChild(timelineWrap);
+      calBox.appendChild(scrollArea);
       panel.appendChild(calBox);
+
+      // Auto-scroll timeline to current time minus 1 hour
+      setTimeout(() => {
+        if (nowLineTop !== null && scrollArea) {
+          scrollArea.scrollTop = Math.max(0, nowLineTop - slotHeight * 1.5);
+        }
+      }, 50);
     }
 
-    // --- VIEW 2: FORM & LIST VIEW ---
+    // --- VIEW 2: GOOGLE SCHEDULE TODAY (GÜNLÜK AKIŞ) ---
+    if (scheduleViewMode === 'schedule-day') {
+      const dayBox = el('div', 'hud-block');
+      const dayHead = el('div', 'hud-block-head');
+      const todayFormatted = now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      dayHead.appendChild(el('span', 'hud-block-title', `⏱️ Bugünün Zaman Çizelgesi — ${todayFormatted}`));
+
+      const newBtn = el('button', 'hud-btn btn-sm btn-primary', '➕ Yeni Görev Planla');
+      newBtn.type = 'button';
+      newBtn.onclick = () => { scheduleViewMode = 'list'; renderHudSchedule(); };
+      dayHead.appendChild(newBtn);
+      dayBox.appendChild(dayHead);
+
+      const scrollArea = el('div', 'hud-schedule-scroll');
+      const timelineWrap = el('div', '');
+      timelineWrap.style.display = 'flex';
+      timelineWrap.style.position = 'relative';
+      timelineWrap.style.height = `${totalTimelineHeight}px`;
+
+      // Left Time Column
+      const hoursCol = el('div', '');
+      hoursCol.style.width = '75px';
+      hoursCol.style.flexShrink = '0';
+      hoursCol.style.background = 'var(--sunken)';
+      hoursCol.style.borderRight = '1px solid var(--border)';
+      for (let h = startHour; h < endHour; h++) {
+        const hSlot = el('div', 'hud-schedule-timeline-hour');
+        hSlot.style.width = '75px';
+        hSlot.textContent = `${String(h).padStart(2, '0')}:00`;
+        hoursCol.appendChild(hSlot);
+      }
+      timelineWrap.appendChild(hoursCol);
+
+      // Single Day Body (Full Width)
+      const dayBody = el('div', 'hud-schedule-timeline-single');
+      dayBody.style.backgroundImage = 'linear-gradient(to bottom, var(--border) 1px, transparent 1px)';
+      dayBody.style.backgroundSize = `100% ${slotHeight}px`;
+
+      // Live Red Line across the entire width of Today
+      if (nowLineTop !== null) {
+        const nowLine = el('div', 'hud-cal-now-line');
+        nowLine.style.top = `${nowLineTop}px`;
+        nowLine.innerHTML = `
+          <div class="hud-cal-now-dot"></div>
+          <div class="hud-cal-now-pill" style="font-size:10px;padding:2px 6px;">● Şu An (${currentFormatted})</div>
+        `;
+        dayBody.appendChild(nowLine);
+      }
+
+      // Filter tasks for Today
+      const todayDayIndex = now.getDay();
+      const todayTasks = scheduleTasksData.filter(t => {
+        const nextDate = new Date(t.nextRunAt);
+        return nextDate.getDay() === todayDayIndex || (t.scheduleType === 'weekly' && t.weekday === todayDayIndex) || (t.scheduleType === 'daily');
+      });
+
+      todayTasks.forEach(task => {
+        const runDate = new Date(task.nextRunAt);
+        const tHour = runDate.getHours();
+        const tMin = runDate.getMinutes();
+        const topPx = timeToPx(tHour, tMin);
+        const evHeight = Math.max(46, slotHeight);
+
+        const ev = el('div', `hud-cal-event-absolute agent-${task.agent}`);
+        ev.style.top = `${topPx}px`;
+        ev.style.height = `${evHeight}px`;
+        ev.style.left = '12px';
+        ev.style.right = '12px';
+        const timeStr = `${String(tHour).padStart(2, '0')}:${String(tMin).padStart(2, '0')}`;
+
+        ev.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="font-size:12px;font-weight:700;">
+              ${timeStr} • ${task.agent.toUpperCase()} 
+              ${task.model ? `<span style="opacity:0.85;font-weight:normal;">(${task.model})</span>` : ''}
+              ${task.loopUntilRateLimit ? '<span class="hud-badge hud-badge-loop" style="margin-left:6px;">🔁 LOOP</span>' : ''}
+              — ${task.title}
+            </div>
+            <button class="hud-btn btn-sm" style="background:rgba(0,0,0,0.3);border:none;color:#fff;cursor:pointer;padding:2px 6px;" title="Şimdi Tetikle">▶ Tetikle</button>
+          </div>
+          <div style="font-size:11px;opacity:0.9;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            Talimat: "${task.prompt}" • Hedef Dizin: ${task.cwd ? task.cwd.split(/[\\\\/]/).pop() : 'Default'}
+          </div>
+        `;
+
+        ev.onclick = () => {
+          const doTrigger = confirm(`"${task.title}" görevini şimdi tetiklemek istiyor musunuz?`);
+          if (doTrigger) {
+            fetch('/api/scheduled/trigger', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-observatory-token': token },
+              body: JSON.stringify({ id: task.id })
+            }).then(() => {
+              alert('Görev tetiklendi!');
+              setTimeout(() => { fetchScheduledTasks().then(renderHudSchedule); }, 1500);
+            });
+          }
+        };
+
+        dayBody.appendChild(ev);
+      });
+
+      timelineWrap.appendChild(dayBody);
+      scrollArea.appendChild(timelineWrap);
+      dayBox.appendChild(scrollArea);
+      panel.appendChild(dayBox);
+
+      // Auto-scroll timeline to current time minus 1 hour
+      setTimeout(() => {
+        if (nowLineTop !== null && scrollArea) {
+          scrollArea.scrollTop = Math.max(0, nowLineTop - slotHeight * 1.5);
+        }
+      }, 50);
+    }
+// --- VIEW 2: FORM & LIST VIEW ---
     if (scheduleViewMode === 'list') {
       // Form to create scheduled task
       const formBox = el('div', 'hud-block');

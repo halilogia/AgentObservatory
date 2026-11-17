@@ -2008,8 +2008,96 @@ select.addin { appearance: auto; }
   right: 0;
   height: 2px;
   background: #ef4444;
-  z-index: 3;
+  z-index: 5;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+.hud-cal-now-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  margin-left: -4px;
+  box-shadow: 0 0 6px #ef4444;
+  flex-shrink: 0;
+}
+.hud-cal-now-pill {
+  font-size: 9px;
+  font-weight: 700;
+  background: #ef4444;
+  color: #ffffff;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.hud-schedule-scroll {
+  max-height: 540px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  position: relative;
+}
+.hud-schedule-timeline-row {
+  display: flex;
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.hud-schedule-timeline-hour {
+  width: 65px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--sunken);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  padding: 4px 8px 0 0;
+  user-select: none;
+}
+.hud-schedule-timeline-days {
+  flex-grow: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  position: relative;
+}
+.hud-schedule-timeline-day-col {
+  border-right: 1px solid var(--border);
+  position: relative;
+  height: 100%;
+}
+.hud-schedule-timeline-day-col:hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.hud-schedule-timeline-single {
+  flex-grow: 1;
+  position: relative;
+  height: 100%;
+}
+.hud-cal-event-absolute {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.25);
+  border: 1px solid rgba(255,255,255,0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.hud-cal-event-absolute:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(0,0,0,0.35);
+  z-index: 4;
 }
 .hud-cal-banner {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
