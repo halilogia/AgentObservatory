@@ -6,7 +6,7 @@ import os from 'node:os';
 
 export type ToolKind = 'exec' | 'read' | 'write' | 'edit' | 'search' | 'other';
 export interface ToolView { kind: ToolKind; name: string; summary: string }
-export type SkinId = 'claude' | 'codex' | 'agy' | 'opencode' | 'generic';
+export type SkinId = 'claude' | 'codex' | 'agy' | 'opencode' | 'lmstudio' | 'generic';
 
 export interface HeaderInfo { agent: string; taskId: string; cwd?: string; model?: string }
 export interface FooterInfo { status: 'completed' | 'failed' | 'cancelled'; durationMs?: number; tokensIn?: number; tokensOut?: number; error?: string; errorKind?: string }
@@ -190,6 +190,24 @@ export function buildSkin(id: SkinId, paint: Paint): Skin {
         }
       };
     }
+    case 'lmstudio': {
+      const VIOLET: [number, number, number] = [124, 58, 237];
+      return {
+        id,
+        header: (i) => box([`▣ LM Studio (yerel)`, `model:     ${i.model || '(yüklü model)'}`, `endpoint:  ${process.env.OBS_LMSTUDIO_URL || 'http://127.0.0.1:1234/v1'}`], paint, VIOLET),
+        user: (p) => p.split('\n').map((l, n) => paint(VIOLET, (n === 0 ? '> ' : '  ') + l)).join('\n'),
+        assistantOpen: paint(VIOLET, '◆ '),
+        assistantIndent: '  ',
+        tool: (v) => `${paint(VIOLET, '▸')} ${paint(null, v.name, 'bold')} ${paint(GRAY, v.summary)}`,
+        toolResult: (lines, more) => lines.map((l) => paint(GRAY, '    ' + l)).join('\n') + (more > 0 ? '\n' + paint(GRAY, `    … +${more} lines`) : ''),
+        footer: (f) => {
+          const dur = f.durationMs !== undefined ? ` (${fmtDuration(f.durationMs)})` : '';
+          const tok = tokenText(f);
+          const base = f.status === 'completed' ? paint(VIOLET, `▣ Yanıt${dur}`) : paint(RED, `▣ ${statusWord(f)}${dur}`);
+          return base + (tok ? paint(GRAY, ` · ${tok}`) : '') + (errorLine(f) ? '\n' + paint(RED, '  ' + errorLine(f)) : '');
+        }
+      };
+    }
     default:
       return {
         id: 'generic',
@@ -207,5 +225,5 @@ export function buildSkin(id: SkinId, paint: Paint): Skin {
 export function skinIdForAgent(agent: string): SkinId {
   const a = String(agent).toLowerCase();
   // Cline için özel TUI derisi yok: genel deriye düşer (web'de kendi rozeti var).
-  return a === 'claude' || a === 'codex' || a === 'agy' || a === 'opencode' ? a : 'generic';
+  return a === 'claude' || a === 'codex' || a === 'agy' || a === 'opencode' || a === 'lmstudio' ? a : 'generic';
 }

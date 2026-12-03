@@ -7,6 +7,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Taste öğrenmesi: Command Code hariç, regex kapısı kaldırıldı (2026-11-03):** `src/ingest/index.ts` artık taste öğrenimini
+  anahtar kelime regex'i ile süzmüyor; `task.completed` gelen her ajan için (Antigravity ve Command Code hariç) tetikleniyor.
+  Command Code kendi native taste sistemini kullandığı için `TASTE_EXCLUDED_AGENTS` kümesine eklendi (Antigravity de kendi
+  Stop hook'una sahip olduğu için orada). Öğrenme çağrısı artık `--context` ile asistanın son yanıtını (`task.assistantText`)
+  geçiriyor; daha önce tek kullanıcı mesajı analiz ediliyordu. Alt ajan koşuları (`task.parentTaskId` dolu olanlar) atlanıyor,
+  çünkü onların "prompt"u kullanıcı tercihi değil devredilmiş talimattır. Typecheck temiz; `ingest`, `commandcode_ingest`,
+  `ingest_subagents` testleri geçti.
+
 - **GitHub Copilot motoru (2026-11-03):** `CopilotAdapter` (`src/adapters/copilot_adapter.ts`) eklendi. Headless çalışma
   `copilot --allow-all-tools --silent --model <m> -p "<prompt>"` ile yürür; `--silent` sayesinde yalnızca ajan yanıtı akar.
   npm paketinin `.cmd` sarmalayıcısı Node `spawn` üzerinde `EINVAL` verdiği için `@github/copilot/npm-loader.js` doğrudan

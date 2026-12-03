@@ -42,6 +42,9 @@ try {
   const { tools } = await client.listTools();
   for (const name of ['ui', 'ui_patch', 'ui_read', 'ui_delete']) assert.ok(tools.some(t => t.name === name), name);
   assert.ok(!tools.some(t => t.name === 'ui_publish' || t.name === 'ui_update'), 'eski JSON araçları kaldırılmalı');
+  // ad alanı bekçisi: ui* araçları yalnızca bu dörtlü; yeni bir ui aracı sözleşmeyi büyütür (bkz. docs/intelligent-ui.md)
+  const uiTools = tools.map((t) => t.name).filter((n) => n === 'ui' || n.startsWith('ui_'));
+  assert.deepStrictEqual(uiTools.sort(), ['ui', 'ui_delete', 'ui_patch', 'ui_read'], 'ui araç ad alanı sabit');
   const dsl = 'title: MCP visual\nsummary: Real stdio test\ncard | Merhaba | Gövde | success';
   const published = await client.callTool({ name: 'ui', arguments: { id: 'mcp-ui', agent: 'codex', dsl } });
   assert.ok(!published.isError, JSON.stringify(published));

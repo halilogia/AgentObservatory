@@ -148,6 +148,13 @@ export class FleetOrchestrator {
       });
     }
 
+    // 0. Pre-flight: Reconcile any stale orphaned worktrees from previous interrupted runs
+    try {
+      this.worktreeManager.reconcileOrphans({ roots: [repoPath], autoRescue: true });
+    } catch (preErr: any) {
+      process.stderr.write(`[FleetOrchestrator] Başlangıç worktree mutabakatı uyarısı: ${preErr.message}\n`);
+    }
+
     // 1. Prepare Worktrees
     const activeWorktrees: Array<{ taskId: string; worktreePath: string; branch: string }> = [];
     if (isolateWorktrees) {
@@ -313,6 +320,10 @@ export class FleetOrchestrator {
       for (const wt of activeWorktrees) {
         this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true);
       }
+    } else if (!allSuccessful && isolateWorktrees && activeWorktrees.length > 0) {
+      process.stderr.write(
+        `[FleetOrchestrator] Bazı görevler tamamlanamadı. ${activeWorktrees.length} izole worktree inceleme için bırakıldı. 'observatory fix' komutu ile öksüz worktree'leri otomatik kurtarabilirsiniz.\n`
+      );
     }
 
     return {

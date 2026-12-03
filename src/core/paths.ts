@@ -43,6 +43,7 @@ export function resolveBinary(name: string): string {
     ],
     opencode: [
       path.join(home, '.opencode', 'bin', 'opencode.exe'),
+      path.join(home, 'AppData', 'Roaming', 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe'),
       // npm paketinin gerçek exe'si: .cmd kabuk istediği için Node spawn'ı EINVAL verir
       path.join(home, 'AppData', 'Roaming', 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe'),
       path.join(home, 'AppData', 'Roaming', 'npm', 'opencode.cmd'),
@@ -94,4 +95,17 @@ export function validateCwd(cwd?: string): string {
   }
 
   return resolved;
+}
+
+/**
+ * Windows dosya sisteminde "Halil Emre" gibi boşluklu kullanıcı yollarını
+ * NTFS 8.3 kısa adına ("HALILE~1") dönüştürür. CLI araçlarında ve alt süreçlerde
+ * tırnak kaçış hatalarını kalıcı olarak önler.
+ */
+export function toShortPath(p: string): string {
+  if (!p || typeof p !== 'string') return p;
+  if (process.platform === 'win32') {
+    return p.replace(/([A-Za-z]:\\Users\\)Halil Emre(\\|$)/gi, '$1HALILE~1$2');
+  }
+  return p;
 }

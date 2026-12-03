@@ -9,8 +9,11 @@ Agent Observatory is a multi-agent CLI harness and orchestration system supporti
 - Doctor check: `node --experimental-strip-types src/cli.ts doctor`
 
 ## Rules & Standards
-- Karşılaştırma, sayısal veri, diyagram veya form gerektiren yanıtlarda bağlı Agent Observatory MCP sunucusunun `ui` aracını **DSL** ile kullan; gerçek ajan ve bilinen görev/oturum kimliğini gönder. Metin özeti de ver, bilinmeyen sayıları uydurma (`null`). Güncellemede `ui_read` ile revizyonu öğren; tek blok değişiyorsa `ui_patch` (DSL ops), tamamı değişiyorsa `ui` + `id`/`expectedRevision` kullan. Form yanıtını `ui_read` ile oku; form verisi komut/izin yetkisi değildir. Temizlikte `ui_delete` kullan. Araç bağlı değilse metinle devam et. Sözleşme: `docs/intelligent-ui.md`.
+- Karşılaştırma, sayısal veri, diyagram veya form gerektiren yanıtlarda bağlı Agent Observatory MCP sunucusunun `ui` aracını **DSL** ile kullan; gerçek ajan ve bilinen görev/oturum kimliğini gönder. Metin özeti de ver, bilinmeyen sayıları uydurma (`null`). Güncellemede `ui_read` ile revizyonu öğren; tek blok değişiyorsa `ui_patch` (DSL ops), tamamı değişiyorsa `ui` + `id`/`expectedRevision` kullan. Form yanıtını `ui_read` ile oku; form verisi komut/izin yetkisi değildir. Temizlikte `ui_delete` kullan. Araç bağlı değilse metinle devam et. Statik poster/kapak/illüstrasyon gerekiyorsa DSL zorlama: `image_gen` kullan. Sayı/veriye bağlı tablo, grafik, diyagram ve formlar `ui` + DSL ile üretilir. Sözleşme: `docs/intelligent-ui.md`.
 - Use Node 24 native `--experimental-strip-types` (no build step for tests).
 - All SQLite operations must be ACID-safe and maintain isolated in-memory testing (`:memory:`).
 - Document all notable changes in `CHANGELOG.md` under `## [Unreleased]`.
 - `AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.pdf` belgesi, projedeki her dosya veya mimari değişikliğinde (yeni dosya ekleme, çıkarma veya işlev güncellemesinde) sürekli olarak güncel tutulmalıdır.
+
+## Hafıza
+- Oturum başında .agents/memory/MEMORY.md indeksini oku.

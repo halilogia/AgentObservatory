@@ -11,6 +11,7 @@ Adaptör = bir ajanın komutunu kuran (`buildCommand`) ve çıktı satırların�
 | **agy** | `--output-format stream-json` | agy varsayılanı | Headless modda izin sorulamaz; yazma `--dangerously-skip-permissions` ister | Gerçek akış: `init`, `step_update`, `result` |
 | **opencode** | `run --format json` | `opencode/big-pickle` (web arayüzü modelleri `opencode models` ile canlı listeler: [sayfa 13](13-sohbet-arayuzu-web.md)) | `read-only`: yerleşik `plan` ajanı (dosya değiştiremez). Diğer: dosya düzenleme açık, **kabuk ve web kapalı** (`OPENCODE_CONFIG_CONTENT`). `dangerously_skip_permissions` OpenCode'da karşılıksızdır, otomatik onay bayrağı eklenmez | `opencode.exe` doğrudan çağrılır (`.cmd` Node'da `spawn EINVAL` verir); `--dir` açıkça verilir |
 | **freebuff** | yok | -- | -- | **Headless çalışmaz** (0.2.29, gerçek denemeyle doğrulandı): CLI konumsal argüman olarak yalnızca `login` kabul eder, istem verilince hata verir. Adaptör bu yüzden açık bir hata fırlatır (`OBSERVATORY_FREEBUFF_EXPERIMENTAL=1` ile eski davranış). Freebuff'ı elle, etkileşimli kullan |
+| **lmstudio** | OpenAI uyumlu SSE (`/v1/chat/completions`) | Sunucuda yüklü model (`/v1/models`) | **Yok**: salt okunur sohbet, dosya yazmaz, kabuk çalıştırmaz | Süreç başlatmaz: `transport = 'http'`, `AgentRunner.startHttpTask`. Adres `OBS_LMSTUDIO_URL` (varsayılan `http://127.0.0.1:1234/v1`, LM Link ile uzak olabilir). Model listesi web arayüzünde canlı okunur; sunucu kapalıysa motor "kurulu değil" görünür |
 
 ## Ajan programının bulunması
 `resolveBinary(name)` (`src/core/paths.ts`) sırayla bakar:
@@ -26,6 +27,8 @@ OpenCode için sıra: `~/.opencode/bin/opencode.exe`, ardından npm paketinin i�
 3. `handleStdoutLine` içinde gerçek çıktı satırlarını `createEvent` ile olaya çevir. **Önce motoru elle çalıştırıp gerçek çıktıyı kaydet**, tahmin etme.
 4. `src/core/types.ts` içindeki `AgentType`'a ekle, `paths.ts`'e aday yolları yaz.
 5. `test/` altına gerçek çıktıdan alınmış örnek satırlarla test ekle.
+
+**Süreçsiz (HTTP) motor:** CLI yoksa `readonly transport = 'http'` ver ve `buildCommand` yerine sohbeti `src/core/lmstudio.ts` gibi bir istemcide yürüt. `AgentRunner`, `transport === 'http'` görünce `startHttpTask` ile `task.started → message.delta → task.completed/failed` olaylarını doğrudan yazar; lease/worktree/port/hesap havuzu devre dışıdır. İptal `AbortController` iledir.
 
 ## Bilinen farklar (gerçek denemeyle bulundu)
 - agy `-p` çıktısı `PLANNER_RESPONSE` değil `event: step_update` biçimindedir; yanıt metni `text_delta` alanındadır.

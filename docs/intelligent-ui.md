@@ -101,3 +101,19 @@ Web sohbetinde taskId eşleşen çıktılar satır içinde görünür. Terminald
 Tam belgeler ile form eylemleri mevcut events tablosunda tek SQLite işlemiyle yazılır. Boyut 48 KiB, 30 blok; tablo 100 satır/12 sütun ile sınırlıdır. Liste en fazla son 500 belgeyi döndürür. Silme ayrı bir `ui.deleted` olayı yazar; önceki belge gövdeleri redakte edilir, form yanıtları ve devam kayıtları silinir; belge okumaları ve liste bu mezar taşını görünce yanıtı göstermez. Otomatik saklama süresi yoktur; temizlik `ui_delete` veya arayüzdeki Sil düğmesiyle yapılır. UI olayları görev durumunu değiştirmez. Form yazma uçları mevcut Host/Origin/CSRF ve cihaz yazma izni kontrollerini kullanır; silme de aynı denetimlerden geçer. Yerel MCP istemcileri aynı güven alanını paylaşır: belge kimliğini bilen yerel bir istemci onu güncelleyebilir veya silebilir; farklı güven düzeyleri için ayrı kullanıcı/veritabanı izolasyonu gerekir. Renderer `textContent` ve sabit DOM bileşenlerini kullanır, modelden HTML/JS kabul etmez; tablolarda ekran okuyucu için başlık, diyagramlarda metin alternatifi, canlı güncellemelerde odak geri yükleme vardır. Hareket azaltma tercihi (`prefers-reduced-motion`) desteklenir. Eski HTML/SVG Kitaplık widget'ları ayrı sistem olarak devam eder.
 
 `npm test` doğrulama, revizyon, blok yamaları, silme/mezar taşı, kalıcılık, MCP STDIO, HTTP/SSE, form yanıtları, kota/meşgul oturum engelleri, tekrarsız devam ve cihaz yazma iznini denetler. Claude/Antigravity dahil devam seçenekleri sahte çalıştırıcılarla sınanır; canlı sağlayıcı isteği yoktur. İsteğe bağlı gerçek tarayıcı doğrulaması ve ekran kaydı: `node --experimental-strip-types scripts/verify_intelligent_ui_browser.mjs`. Betik SVG diyagram, liste araması, dil/tema geçişi ve silme akışını da denetler. Playwright kurulu olmalı; repo dışındaki kurulum için `OBSERVATORY_PLAYWRIGHT` değişkenine Playwright `index.mjs` yolunu verin. Kayıt yolu `OBSERVATORY_UI_OUTPUT` ile seçilebilir; varsayılan `tmp/intelligent-ui-proof`. Test yalnızca geçici veritabanı, örnek içerik ve enjekte edilmiş sahte ajan kullanır; sağlayıcı kotası harcamaz.
+
+## Ne zaman DSL, ne zaman görsel üretimi (`image_gen`)
+
+`ui` araçları **veriye bağlı, akışkan** yanıtlar içindir; piksel üretmez. Statik bir poster/kapak/illüstrasyon gerekiyorsa DSL zorlanmaz.
+
+| İhtiyaç | Doğru araç | Neden |
+| --- | --- | --- |
+| Statik poster, kapak, illüstrasyon, atmosfer/fotoğrafik sahne | `image_gen` (harness aracı) | Piksel üretimi; DSL blokları çizim yapmaz, sonuç revizyonlanamaz |
+| Tablo, grafik, diyagram, form, karşılaştırma, sayısal özet | `ui` + DSL | Veri canlı, `expectedRevision` ile güncellenebilir, form yanıtı `ui_read` ile okunur |
+| İkisi birlikte (görsel + veri) | Önce DSL belgesi, görseli `image` bloğuyla göm | Tek belge, tek revizyon, tek okuma yolu |
+
+Karar kuralı: çıktı **sayı/metin değişince yeniden üretilmeli** mi? Evet → DSL. Hayır, tek seferlik görsel → `image_gen`.
+
+### Araç adları ve ad alanı
+
+`ui`, `ui_patch`, `ui_read`, `ui_delete` dört araçtır ve **AgentObservatory MCP sunucusu altında** kayıtlıdır; istemcilerde `mcp__AgentObservatory__ui*` olarak görünür. Düz adlar bilinçli olarak korunur: adları yeniden adlandırmak yayımlanmış sözleşmeyi, `AGENTS.md` talimatını ve testleri kırar. Eski JSON araçları (`ui_publish`/`ui_update`) kaldırıldı; aynı işi `ui` (tam belge) ve `ui_patch` (yalnızca değişen blok) yapar. Başka bir `ui*` aracı eklenmemesi `test/mcp_server.test.ts` ile korunur.

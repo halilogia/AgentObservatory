@@ -8,12 +8,15 @@ import { classifyFailure } from '../core/failure.ts';
 const ENGINES = ['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'copilot'] as const;
 
 function versionOf(exe: string): string {
-  // .cmd dosyaları Node'da kabuk olmadan çalışmaz
+  // .cmd/.bat kabuk, .js/.mjs/.cjs dosyaları ise Node ile çalıştırılır
   const viaShell = /\.(cmd|bat)$/i.test(exe);
+  const viaNode = /\.(m?js|cjs)$/i.test(exe);
   // kabukta yol boşluk içerebilir: tırnakla
-  const r = viaShell
-    ? spawnSync(`"${exe}" --version`, { encoding: 'utf8', timeout: 20000, shell: true, windowsHide: true })
-    : spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+  const r = viaNode
+    ? spawnSync(process.execPath, [exe, '--version'], { encoding: 'utf8', timeout: 20000, windowsHide: true })
+    : viaShell
+      ? spawnSync(`"${exe}" --version`, { encoding: 'utf8', timeout: 20000, shell: true, windowsHide: true })
+      : spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
   if (r.error) return `çalıştırılamadı: ${r.error.message}`;
   return ((r.stdout || '') + (r.stderr || '')).trim().split('\n')[0] || '(sürüm çıktısı yok)';
 }
@@ -55,4 +58,13 @@ export async function runDoctor(args: string[]): Promise<void> {
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
   for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i])).join('  '));
   if (!live) console.log('\nGerçek yanıt denemesi için: observatory doctor --live (kısa bir görev çalıştırır)');
+
+  try {
+    const { globalWorktreeManager } = await import('../runtime/worktree_manager.ts');
+    const preview = globalWorktreeManager.reconcileOrphans({ dryRun: true });
+    if (preview.totalFound > 0) {
+      console.log(`\n⚠️  ${preview.totalFound} öksüz/yarım kalmış worktree tespit edildi (${preview.rescuedCount} kurtarılabilir görev).`);
+      console.log(`   Düzeltmek ve kodları kurtarmak için: observatory fix`);
+    }
+  } catch {}
 }

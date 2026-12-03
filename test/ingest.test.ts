@@ -118,6 +118,51 @@ assert.notStrictEqual(turnEvents[1].taskId, turnEvents[2].taskId);
 turns.close();
 writer.close();
 
+// ---------- OpenCode v2 şeması (session_v2 / session_message) ----------
+// OpenCode 2.x eski session/message/part tablolarını dondurup yeni tablolara yazıyor; ingest ikisini de okuyabilmeli.
+const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-oc2-'));
+const dbPath2 = path.join(dir2, 'opencode.db');
+const w2 = new DatabaseSync(dbPath2);
+w2.exec(`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, model TEXT, time_created INTEGER, time_updated INTEGER);
+         CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);`);
+w2.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?)').run(
+  'ses_v2abcdef123', 'C:/proj', JSON.stringify({ id: 'deepseek-v4.1-flash', providerID: 'opencode-go' }), 1000, 9000);
+const sm = w2.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)');
+sm.run('u1', 'ses_v2abcdef123', 'user', 1, 1000, 1000, JSON.stringify({ time: { created: 1000 }, text: 'BG-OC-V2', files: [], agents: [] }));
+sm.run('a1', 'ses_v2abcdef123', 'assistant', 2, 2000, 2500, JSON.stringify({
+  time: { created: 2000, streamed: 2500 }, agent: 'build', model: { id: 'deepseek-v4.1-flash', providerID: 'opencode-go' },
+  finish: 'tool-calls', tokens: { input: 10, output: 5 },
+  content: [{ type: 'tool', id: 'call1', name: 'read', state: { status: 'completed', input: { filePath: 'a.txt' }, output: 'hello' } }]
+}));
+sm.run('a2', 'ses_v2abcdef123', 'assistant', 3, 3000, 4000, JSON.stringify({
+  time: { created: 3000, streamed: 4000, completed: 4500 }, model: { id: 'deepseek-v4.1-flash', providerID: 'opencode-go' },
+  finish: 'stop', tokens: { input: 20, output: 6 }, content: [{ type: 'text', text: 'bitti' }]
+}));
+sm.run('i1', 'ses_v2abcdef123', 'idle', 4, 5000, 5000, JSON.stringify({ time: { created: 5000 }, outcome: 'succeeded' }));
+w2.close();
+
+const oc2 = new OpenCodeDbSource(() => false, 0, dbPath2);
+const v2Ev = oc2.poll();
+assert.deepStrictEqual(
+  types(v2Ev),
+  ['task.started', 'usage.updated', 'tool.invoked', 'tool.completed', 'usage.updated', 'message.delta', 'task.completed'],
+  'opencode v2 olay sırası'
+);
+assert.strictEqual(v2Ev[0].taskId, 'ext_opencode_sesv2abcde_1', 'v2 görev kimliği');
+assert.strictEqual((v2Ev[0].data as any).prompt, 'BG-OC-V2');
+assert.strictEqual((v2Ev[0].data as any).cwd, 'C:/proj', 'v2 proje dizini session_v2.directory');
+assert.strictEqual((v2Ev[0].data as any).model, 'opencode-go/deepseek-v4.1-flash', 'v2 model kimliği');
+assert.strictEqual(oc2.poll().length, 0, 'v2 ikinci yoklamada yeni olay yok');
+// Canlı akış: v2 geri doldurma tükendikten sonra yalnızca yeni satırlar okunur.
+const w3 = new DatabaseSync(dbPath2);
+w3.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+  'u2', 'ses_v2abcdef123', 'user', 5, 10000, 10000, JSON.stringify({ time: { created: 10000 }, text: 'yeni tur', files: [], agents: [] }));
+w3.close();
+const liveEv = oc2.poll();
+assert.deepStrictEqual(types(liveEv), ['task.started'], 'v2 canlı tur başlangıcı');
+assert.strictEqual(liveEv[0].taskId, 'ext_opencode_sesv2abcde_2');
+oc2.close();
+
 // Missing terminal events use latest activity, not task creation time.
 const staleStore = new SqliteStore(':memory:');
 const reapNow = Date.now();

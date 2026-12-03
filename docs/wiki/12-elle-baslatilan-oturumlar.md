@@ -8,7 +8,7 @@ Sorun: Terminale doğrudan `codex`, `claude` veya `opencode` yazıp başlattığ
 |---|---|---|
 | **claude** | `~/.claude/projects/<proje>/<oturum>.jsonl` | JSONL (`user`, `assistant`, `tool_use`, `tool_result`) |
 | **codex** | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | JSONL (`response_item`, `event_msg`) |
-| **opencode** | `~/.local/share/opencode/opencode.db` | SQLite (`session`, `message`, `part`), salt okunur |
+| **opencode** | `~/.local/share/opencode/opencode.db` | SQLite, salt okunur — v1 `< 2.0`: `session`, `message`, `part`; v2 `2.x`: `session_v2`, `session_message` (`type` = `user`/`assistant`/`idle`, içerik `data.content[]`) |
 | **agy** | `~/.gemini/antigravity/brain/<konuşma>/.system_generated/logs/transcript.jsonl` | JSONL (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`) |
 | **commandcode** | `~/.commandcode/projects/<proje>/<oturum>.jsonl` | JSONL (`session`, `message`: `thinking`, `text`, `tool_use`, `tool_result`) |
 

@@ -30,6 +30,8 @@
     unarchive: svg('<rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V6"/><path d="M8 11.5V7.5M6.2 9.2L8 7.5l1.8 1.7"/>'),
     library: svg('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><circle cx="6" cy="6" r="1.1"/><path d="M3.2 12l3.3-3.2 2.2 2.1 2-1.9 2.1 3"/>'),
     glasses: svg('<path d="M2 6h12M4.5 6L3.5 3.5h9L11.5 6"/><circle cx="5" cy="10.5" r="2.5"/><circle cx="11" cy="10.5" r="2.5"/><path d="M7.5 10.5h1"/>'),
+    sfxOn: svg('<path d="M2.5 6.2h2.4l3.6-2.9v9.4L4.9 9.8H2.5z"/><path d="M11 5.6a3.5 3.5 0 010 4.8M12.8 3.8a6 6 0 010 8.4"/>'),
+    sfxOff: svg('<path d="M2.5 6.2h2.4l3.6-2.9v9.4L4.9 9.8H2.5z"/><path d="M11 6l3 4M14 6l-3 4"/>'),
     stop: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>'
   };
   const st = { cfg: null, engine: 'claude', model: 'sonnet', effort: 'medium', mode: 'write', cwd: '', running: null, project: null, team: '' }; // team: 'auto' = otomatik yönlendirme, '' = elle seçim
@@ -1270,7 +1272,7 @@
     I18N.applyDom(); document.title = t('app.title');
     $('#phoneBtn').title = t('phone.btn'); $('#phoneBtn').setAttribute('aria-label', t('phone.btn'));
     $('#capsBtn').title = t('caps.btn'); $('#capsBtn').setAttribute('aria-label', t('caps.btn')); $('#langBtn').textContent = t('lang.switchTo'); $('#langBtn').title = t('lang.switchTitle');
-    refreshSkinBtn(); refreshCupBtn(); refreshControls(); refreshSend(); refreshTheme(); renderEngineStatus(); renderCrumb(); renderHistory(); closeMenus();
+    refreshSkinBtn(); refreshCupBtn(); refreshSfxBtn(); refreshControls(); refreshSend(); refreshTheme(); renderEngineStatus(); renderCrumb(); renderHistory(); closeMenus();
     if (!st.running) renderThread();
   }
 
@@ -1278,6 +1280,19 @@
   const cupOn = () => ObsCup.cupOn();
   function refreshCupBtn() { ObsCup.refreshCupBtn($('#cupBtn'), t); }
   function refreshCup() { ObsCup.refreshCup($('#cup'), chat, st, ObsCtx.CACHE_TTL_MS, t); }
+  function refreshSfxBtn() {
+    const btn = $('#sfxBtn');
+    const ico = $('#sfxIco');
+    if (!btn || !ico) return;
+    const on = typeof ObsAudioSfx === 'undefined' ? true : ObsAudioSfx.isEnabled();
+    ico.innerHTML = on ? ICON.sfxOn : ICON.sfxOff;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const label = I18N.language === 'tr'
+      ? (on ? 'Bildirim sesleri: Açık' : 'Bildirim sesleri: Kapalı')
+      : (on ? 'Sound notifications: On' : 'Sound notifications: Off');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
 
   async function refreshConfig() { try { st.cfg = await api('/api/config'); renderEngineStatus(); } catch { /* sunucu yok */ } }
 
@@ -1297,6 +1312,17 @@
     $('#capsIco').innerHTML = ICON.caps; $('#capsBtn').onclick = openCaps;
     $('#cupIco').innerHTML = ICON.cup; $('#cupBtn').onclick = () => { lsSet('obs-cup', cupOn() ? '0' : '1'); refreshCupBtn(); refreshCup(); };
     refreshCupBtn();
+    const sfxBtn = $('#sfxBtn');
+    if (sfxBtn) {
+      sfxBtn.onclick = () => {
+        if (typeof ObsAudioSfx !== 'undefined') {
+          const on = ObsAudioSfx.toggle();
+          if (on) ObsAudioSfx.play('click');
+        }
+        refreshSfxBtn();
+      };
+    }
+    refreshSfxBtn();
     $('#skinIco').innerHTML = ObsSkins.ICON; $('#skinBtn').onclick = () => { lsSet('obs-skin', skinOn() ? '0' : '1'); refreshSkinBtn(); if (!st.running) renderThread(); };
     refreshSkinBtn();
     $('#officeIco').innerHTML = ICON.office;

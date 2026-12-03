@@ -222,10 +222,94 @@ async function main(): Promise<void> {
     startSchedulerDaemon();
     // Keep process alive indefinitely
     setInterval(() => {}, 60000);
+  } else if (command === 'fix' || command === 'reconcile') {
+    const isDryRun = args.includes('--dry-run');
+    const isForce = args.includes('--force');
+    const rIdx = args.indexOf('--root');
+    const rootArg = rIdx >= 0 ? args[rIdx + 1] : undefined;
+    const roots = rootArg ? [path.resolve(rootArg)] : undefined;
+
+    console.log(paint('bold', '🔭 Agent Observatory - Orphan Worktree Reconciler (Auto-Fixer)'));
+    console.log(paint('gray', 'Öksüz ve yarım kalan ajan worktree\'leri taranıyor...'));
+    if (isDryRun) {
+      console.log(paint('yellow', '⚡ [DRY RUN] Herhangi bir disk değişikliği yapılmayacak, yalnızca ön izleme raporlanacak.\n'));
+    } else {
+      console.log('');
+    }
+
+    const { globalWorktreeManager } = await import('./runtime/worktree_manager.ts');
+    const summary = globalWorktreeManager.reconcileOrphans({
+      roots,
+      dryRun: isDryRun,
+      autoRescue: true,
+      force: isForce
+    });
+
+    if (summary.scannedRoots.length > 0) {
+      console.log(paint('bold', 'Taranan Dizinler:'));
+      for (const r of summary.scannedRoots) {
+        console.log(paint('gray', `  📁 ${r}`));
+      }
+      console.log('');
+    }
+
+    if (summary.totalFound === 0) {
+      console.log(paint('green', '✔ Hiçbir öksüz worktree bulunamadı. Sistem tertemiz.'));
+      process.exit(0);
+    }
+
+    console.log(`Bulunan öksüz worktree sayısı: ${paint('bold', String(summary.totalFound))}\n`);
+
+    for (const item of summary.items) {
+      const name = path.basename(item.worktreePath);
+      if (item.action === 'rescued_and_removed' || item.action === 'dry_run_rescued') {
+        const tag = item.action === 'dry_run_rescued' ? paint('yellow', '[KURTARILACAK]') : paint('green', '[KURTARILDI]');
+        console.log(`${tag} ${paint('bold', name)}`);
+        if (item.repoPath) console.log(`  Repo:        ${paint('cyan', item.repoPath)}`);
+        if (item.rescueBranch) console.log(`  Kurtarma Dalı: ${paint('green', item.rescueBranch)}`);
+        if (item.rescuedCommitSha) console.log(`  Commit SHA:   ${paint('gray', item.rescuedCommitSha.slice(0, 10))}`);
+        console.log(`  Değişiklik:  ${paint('bold', String(item.uncommittedFilesCount))} dosyada yarım kalmış kod güvene alındı ve kilit kaldırıldı.`);
+        if (item.uncommittedFiles && item.uncommittedFiles.length > 0) {
+          for (const f of item.uncommittedFiles.slice(0, 8)) {
+            console.log(paint('gray', `    + ${f}`));
+          }
+          if (item.uncommittedFiles.length > 8) {
+            console.log(paint('gray', `    ... ve ${item.uncommittedFiles.length - 8} dosya daha`));
+          }
+        }
+      } else if (item.action === 'removed_clean' || item.action === 'dry_run_clean') {
+        const tag = item.action === 'dry_run_clean' ? paint('yellow', '[TEMİZLENECEK]') : paint('cyan', '[TEMİZLENDİ]');
+        console.log(`${tag} ${paint('bold', name)} (temiz/değişiklik yok)`);
+        if (item.repoPath) console.log(`  Repo: ${paint('gray', item.repoPath)}`);
+        console.log(`  Worktree kilidi ve dizini kaldırıldı.`);
+      } else if (item.action === 'purged_dead' || item.action === 'dry_run_dead') {
+        const tag = item.action === 'dry_run_dead' ? paint('yellow', '[SİLİNECEK (GEÇERSİZ)]') : paint('gray', '[SİLİNDİ (GEÇERSİZ)]');
+        console.log(`${tag} ${paint('bold', name)}`);
+        console.log(`  Geçersiz veya silinmiş depoya bağlı öksüz dizin temizlendi.`);
+      } else if (item.action === 'skipped_active') {
+        console.log(`${paint('yellow', '[ATLANDI (AKTİF)]')} ${paint('bold', name)} - Aktif ajan lease'i var.`);
+      } else if (item.action === 'error') {
+        console.log(`${paint('red', '[HATA]')} ${paint('bold', name)}: ${item.error}`);
+      }
+      console.log('');
+    }
+
+    console.log(paint('bold', '────────────────────────────────────────────────────────────'));
+    console.log(paint('bold', 'Özet:'));
+    console.log(`  ✔ Kurtarılan görevler:        ${paint('green', String(summary.rescuedCount))}`);
+    console.log(`  ✔ Temizlenen temiz worktree:  ${paint('cyan', String(summary.cleanedCount))}`);
+    console.log(`  ✔ Silinen geçersiz worktree:  ${paint('gray', String(summary.deadPurgedCount))}`);
+    if (summary.errorsCount > 0) {
+      console.log(`  ❌ Hata oluşanlar:            ${paint('red', String(summary.errorsCount))}`);
+    }
+    console.log(paint('bold', '────────────────────────────────────────────────────────────'));
+
+    process.exit(summary.errorsCount > 0 ? 1 : 0);
   } else {
     console.log(paint('bold', '🔭 Agent Observatory CLI (TypeScript)'));
     console.log('Kullanım:');
     console.log('  node --experimental-strip-types src/cli.ts run <agent> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>" - Ajanı çalıştırır (lease + izolasyon dahil)');
+    console.log('  node --experimental-strip-types src/cli.ts fix [--dry-run] [--root <yol>] - Öksüz worktree\'leri tespit eder, kodları kurtarır ve temizler (alias: reconcile)');
     console.log('  node --experimental-strip-types src/cli.ts watch                   - Canlı olay akışını izler');
     console.log('  node --experimental-strip-types src/cli.ts sessions                - Son oturumları listeler, seçileni inceler');
     console.log('  node --experimental-strip-types src/cli.ts inspect <taskId>        - Tek bir görevin tüm olaylarını gösterir');

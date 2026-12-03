@@ -26,9 +26,15 @@ export type ExtraHandler = (ctx: ExtraCtx) => boolean | Promise<boolean>;
 /** Uzaktan erişim (ör. Tailscale): yerel olmayan Host yalnızca açıkça izin verilenlerse kabul edilir; `gate` her istekte (Host/Origin sonrası) kimlik denetimi yapar. */
 export type GateHandler = (ctx: ExtraCtx & { remote: boolean }) => boolean | Promise<boolean>;
 
-export function startServer(opts: { port?: number; host?: string; dbPath?: string; pollMs?: number; ingest?: boolean; allowedOrigins?: string[] | (() => string[]); extra?: ExtraHandler; allowedHosts?: () => string[]; gate?: GateHandler } = {}): http.Server {
+export function startServer(opts: { port?: number; host?: string; dbPath?: string; pollMs?: number; ingest?: boolean; allowedOrigins?: string[] | (() => string[]); allowSidecarOrigins?: boolean; autoInitDb?: boolean; extra?: ExtraHandler; allowedHosts?: () => string[]; gate?: GateHandler } = {}): http.Server {
   const dbPath = opts.dbPath || process.env.OBSERVATORY_DB || path.join(os.homedir(), '.observatory', 'observatory.sqlite');
-  if (!fs.existsSync(dbPath)) throw new Error(`Veritabanı yok: ${dbPath} (önce bir görev çalıştır)`);
+  if (!fs.existsSync(dbPath)) {
+    if (opts.autoInitDb) {
+      new SqliteStore(dbPath).close();
+    } else {
+      throw new Error(`Veritabanı yok: ${dbPath} (önce bir görev çalıştır)`);
+    }
+  }
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA busy_timeout = 5000; PRAGMA query_only = 1;');
   const pollMs = opts.pollMs ?? 300;
@@ -43,10 +49,14 @@ export function startServer(opts: { port?: number; host?: string; dbPath?: strin
       if (closed) return;
       try {
         ingestStore = new SqliteStore(dbPath);
+        // Varsayılan: yalnızca CANLI kuyruk (son 30 dk, dosya sonundan). 24 saatlik derin backfill
+        // açılışta senkron ilk tick'te çalışıp event loop'u dakikalarca kilitliyordu (ölçüm: 350 sn,
+        // 6 kaynak + 4 json_extract indeksi). Derin geçmiş istenirse: `observatory ingest --backfill`
+        // ya da OBSERVATORY_INGEST_BACKFILL=1 (bilinçli, açılış yavaşlar).
         ingest = startIngest({
           sources: ['claude', 'codex', 'opencode', 'agy', 'commandcode', 'cline'],
-          activeMinutes: 1440,
-          backfill: true,
+          activeMinutes: Number(process.env.OBSERVATORY_INGEST_MINUTES) || 30,
+          backfill: process.env.OBSERVATORY_INGEST_BACKFILL === '1',
           follow: true,
           store: ingestStore,
           isManaged: makeManagedCheck(dbPath)
@@ -58,6 +68,13 @@ export function startServer(opts: { port?: number; host?: string; dbPath?: strin
       }
     }).catch(() => { /* ingest başlatılamazsa sunucu çalışmaya devam eder */ });
   }
+
+  // Sunucu açılışında arka planda öksüz worktree mutabakatı çalıştır
+  void import('../runtime/worktree_manager.ts').then(({ globalWorktreeManager }) => {
+    try {
+      globalWorktreeManager.reconcileOrphans({ autoRescue: true });
+    } catch {}
+  }).catch(() => {});
 
   const q = {
     tasks: db.prepare("SELECT t.*, (SELECT json_extract(e.data, '$.cwd') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS cwd, (SELECT json_extract(e.data, '$.leaseId') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_id, (SELECT json_extract(e.data, '$.leaseBranch') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_branch, (SELECT json_extract(e.data, '$.leaseWorktree') FROM events e WHERE e.task_id = t.task_id AND e.type = 'task.started' LIMIT 1) AS lease_worktree FROM tasks t ORDER BY t.start_time DESC LIMIT ?"),
@@ -89,9 +106,10 @@ export function startServer(opts: { port?: number; host?: string; dbPath?: strin
     if (origin) {
       // allowedOrigins verilirse (web arayüzü) yalnızca o kökenler; aksi halde herhangi bir yerel köken (salt okunur API)
       const list = typeof opts.allowedOrigins === 'function' ? opts.allowedOrigins() : opts.allowedOrigins;
-      const ok = list ? list.includes(origin) : LOCAL_ORIGIN_RE.test(origin);
+      const sidecarOk = opts.allowSidecarOrigins && (LOCAL_ORIGIN_RE.test(origin) || /^vscode-webview:\/\//.test(origin));
+      const ok = sidecarOk || (list ? list.includes(origin) : LOCAL_ORIGIN_RE.test(origin));
       if (!ok) { res.writeHead(403).end('forbidden origin'); return; }
-      if (!opts.allowedOrigins) {
+      if (!opts.allowedOrigins || sidecarOk) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
       }

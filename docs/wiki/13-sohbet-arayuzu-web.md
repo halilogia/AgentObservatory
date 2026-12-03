@@ -56,8 +56,9 @@ node bin/observatory.js web --port 9000
 - **Kitaplık performansı:** `/api/library` taraması `.system_generated/steps` gibi görsel içermeyen ağır klasörleri atlar ve sonucu 60 sn önbelleğe alır; galeri açılırken `Görseller taranıyor…` durumu gösterilir.
 - **Uzman Ajan Seçimi (`AJANLAR -> 🎨 Pixel Artist`):** Sol kenar çubuğunun en üstündeki `AJANLAR` bölümünde yer alan `🎨 Pixel Artist` satırına tıklandığında:
   1. Alt çubuktaki motor ve model otomatik olarak `Antigravity (agy) · Gemini 4 Argon` olarak ayarlanır.
-  2. Sohbet oturumuna `dmAgent: 'pixel-artist'` ve `pxl.js` (`16x16` / `32x32` piksel sanat, sprite sheet ve animasyonlu GIF üretimi) uzmanlık sistem talimatı (`dmInstructions`) bağlanır.
-  3. Kullanıcı mesaj gönderdiğinde `send()` fonksiyonu bu uzmanlık talimatını `<SPECIALIST_AGENT_INSTRUCTIONS>` bloğuyla isteme enjekte eder ve ajan 2D Ofis sahnesinde kendi masasında canlı olarak çalışır.
+  2. Sohbet oturumuna `dmAgent: 'pixel-artist'` bağlanır ve iki araçlı uzmanlık talimatı verilir: `pxl.js` (statik `16x16` / `32x32` sprite, tile, sahne) ve `pixelfx` (`pixelfx-custom` reposunda hareketli VFX: partikül, additive ışık, motora hazır Aseprite sheet). Talimat mutlak yolları, `render -> check -> sheets -> record` zincirini, `check.mjs` kalite barajını (0 fail + 0 uyarı) ve `Captures\<tarih>\<slug>\` kayıt kuralını içerir.
+  3. Kullanıcı mesaj gönderdiğinde `send()` fonksiyonu bu uzmanlık talimatını `<PROJECT_INSTRUCTIONS>` bloğuyla isteme enjekte eder ve ajan 2D Ofis sahnesinde kendi masasında canlı olarak çalışır.
+  4. Ayrıntılı VFX kontrol listesi `.agent/skills/pixelfx-vfx/SKILL.md` dosyasındadır; `test/web_specialists.test.ts` bu sözleşmenin roster'dan silinmesini engeller.
 - **Antigravity Tarzı Alt Ajan Yan Paneli (`#subPanel` Split View):** Bir oturumda alt ajan (`subagent`) çalıştığında ekranın sağ tarafında Antigravity masaüstü arayüzündeki gibi sekmeli yan panel açılır (`Message from Parent Agent`, `Worked for ...`, `N files changed +X -Y` ve `[📄 Review]` satır içi diff çekmecesi).
 - **3'lü Özgün Karma 2D/2.5D Ofis (`web/office_sim.js`):** Üst barda sağdaki Ofis düğmesine (`#officeBtn`) tıklandığında açılan `960×540` HiDPI Canvas2D sahnesi; `pixel-agents` (meşe parke + safir lounge + damalı kafe), `claude-code-park` (`NEXUS CAMPUS` + 9'lu Kanca LED'leri + yüzen koyu aksiyon hapları + otomat + 16x16 sunucu kabini) ve `MuratifyAI` (canlı saat + `AKTİF/BİTEN/HOOK` KPI skorbordu + merkezi koridor) mimarilerini %100 telif-temiz prosedürel çizimle birleştirir.
 
@@ -122,3 +123,22 @@ i18next ile aynı kullanım biçimine sahip küçük bir katman (`web/i18n.js`):
 - Sunucu hata yanıtları `code` taşır (ör. `no_write`, `cwd_forbidden`); arayüz bunu seçili dile çevirir. Motor notları ve model açıklamaları da çeviri anahtarı olarak gelir (`engines.claude.note`, `models.free`).
 - Model adları (Claude Sonnet 5.5, GPT-6 Astra...) özel isim olduğu için çevrilmez. Ajanın yanıtı kendi dilinde kalır.
 - `test/web_i18n.test.ts`: iki dilde aynı anahtarlar, kodda ve HTML'de kullanılan her anahtarın tanımlı olması, sunucu hata kodları ile motor ve model anahtarlarının çevirisi, ara değer, çoğul, dil değişimi.
+
+## Tarayıcı içi terminal (2026-11-03)
+Ofis HUD'ındaki **Tarayıcıda terminal** düğmesi aynı oturuma tarayıcı içinde gerçek bir TTY bağlar. "Terminalde aç" düğmesinden farkı:
+o Windows Terminal sekmesi açar (süreç değil oturum devamı), bu ise `node-pty`/ConPTY ile **tarayıcıda** çalışır.
+
+| Parça | Dosya | Not |
+| :--- | :--- | :--- |
+| PTY merkezi | `src/commands/web_terminal.ts` | oturum başına PTY, 64 KB halka tampon, en fazla 4 oturum, 10 dk boşta kapatma |
+| Uçlar | `src/commands/web.ts` | `POST /api/terminal/open`, `POST /api/terminal/kill`, `GET` yükseltmesi `/api/terminal/ws` |
+| İstemci | `web/terminal.js` | xterm 6.0.0 + addon-fit, alt çekmece, `ResizeObserver` ile fit, kopmada yeniden bağlanma |
+| Vendor | `web/xterm.js`, `web/xterm.css`, `web/addon-fit.js` | derleme adımı yok; CSP `script-src 'self'` dış kitaplığa izin vermez |
+
+**Güvenlik:** WS yükseltmesi normal HTTP zincirini atlar; bu yüzden jeton (`?token=`), `Origin` ve loopback denetimi hub içinde yapılır.
+`OBS_TERMINAL=0` terminali tümden kapatır; `OBS_TERMINAL=remote` eşleştirilmiş cihazlara da izin verir (varsayılan: yalnızca `127.0.0.1`).
+Çalışma klasörü `allowedDir` ile aynı kök sınırına tabidir; oturum kimliği `^[A-Za-z0-9_-]{1,128}$` ile doğrulanır.
+
+**Sınırlar:** Sunucu yeniden başlarsa PTY süreçleri ölür (geri getirme yok). ConPTY süreç devralınamadığı için bu bir "attach" değil,
+aynı oturuma yeni istemci bağlamaktır. Zorla kapatmada node-pty'nin `conpty_console_list_agent` yardımcısı `AttachConsole failed`
+satırı basabilir; işlevi etkilemez.

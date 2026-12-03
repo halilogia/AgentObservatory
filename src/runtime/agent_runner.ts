@@ -39,6 +39,8 @@ export interface RunTaskOptions {
   autoFailover?: boolean;
   /** Repo yazma izolasyonu. 'off' → lease/worktree mekanizması devre dışı. */
   repoLease?: RepoLeaseRequestMode | 'off';
+  /** Geçici oturum (ephemeral/incognito): kaydedilmez, Obsidian'a aktarılmaz */
+  ephemeral?: boolean;
   _failoverDepth?: number;
 }
 
@@ -158,11 +160,13 @@ export class AgentRunner {
     const promise = new Promise<TaskSummary>((resolve, reject) => {
       let child: ChildProcess;
       try {
+        const useShell = process.platform === 'win32' && /\.(cmd|bat|ps1)$/i.test(cmd.exe);
         child = spawn(cmd.exe, cmd.args, {
           cwd: cmd.cwd,
           env: cmd.env,
           stdio: ['pipe', 'pipe', 'pipe'],
-          windowsHide: true
+          windowsHide: true,
+          shell: useShell
         });
       } catch (err: any) {
         globalPortAllocator.release(taskId);
@@ -200,6 +204,7 @@ export class AgentRunner {
         type: 'task.started',
         data: { prompt, cwd: cmd.cwd, model: effectiveModel, timeoutSeconds, pid: child.pid,
           leaseMode, leaseId, leaseBranch, leaseWorktree,
+          ephemeral: options.ephemeral === true,
           executionPolicy: { sandbox: options.sandbox ?? null, dangerouslySkipPermissions: options.dangerouslySkipPermissions === true,
             effort: options.effort ?? null, account: prepared.accountName ?? null } },
         parentTaskId: options.parentTaskId
@@ -369,7 +374,7 @@ export class AgentRunner {
       agent: adapter.name,
       tier: 1,
       type: 'task.started',
-      data: { prompt, cwd: cwd || '', model, timeoutSeconds, transport: 'http' }
+      data: { prompt, cwd: cwd || '', model, timeoutSeconds, transport: 'http', ephemeral: options.ephemeral === true }
     }));
 
     const limitSignal = AbortSignal.timeout(Math.max(1, timeoutSeconds) * 1000);

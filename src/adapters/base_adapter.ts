@@ -29,6 +29,8 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 export abstract class BaseAdapter {
   readonly name: AgentType;
+  /** 'spawn' = CLI süreci (varsayılan), 'http' = süreçsiz yerel sunucu (LM Studio). */
+  readonly transport: 'spawn' | 'http' = 'spawn';
 
   constructor(name: AgentType) {
     this.name = name;

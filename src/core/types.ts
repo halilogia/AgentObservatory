@@ -59,6 +59,7 @@ export interface TaskSummary {
   status: TaskStatus;
   prompt: string;
   model: string;
+  cwd?: string;
   startTime: number;
   endTime: number | null;
   durationMs: number;

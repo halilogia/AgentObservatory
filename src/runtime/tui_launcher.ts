@@ -1,10 +1,24 @@
-import { spawn, execFile } from 'node:child_process';
+﻿import { spawn, execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { toShortPath } from '../core/paths.ts';
 
-const LAUNCH_GUI_PS1 = process.env.OBSERVATORY_LAUNCH_GUI || path.join(os.homedir(), 'MasterBrain', 'tools', 'launch_gui.ps1');
+const CANDIDATE_LAUNCH_PS1 = [
+  process.env.OBSERVATORY_LAUNCH_GUI,
+  path.join(os.homedir(), '.gemini', 'config', 'skills', 'windows-gui-launcher', 'scripts', 'launch_gui.ps1'),
+  path.join(os.homedir(), 'MasterBrain', 'tools', 'launch_gui.ps1')
+].filter(Boolean) as string[];
+
+export function getLaunchGuiScript(): string | null {
+  for (const c of CANDIDATE_LAUNCH_PS1) {
+    if (fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
+const LAUNCH_GUI_PS1 = getLaunchGuiScript() || path.join(os.homedir(), 'MasterBrain', 'tools', 'launch_gui.ps1');
 const LOCK_FILE = path.join(os.tmpdir(), 'agent_observatory_tui.lock');
 const DEBOUNCE_MS = 15000;
 
@@ -30,7 +44,6 @@ export function launchTuiWindow(): void {
   try {
     const wtProc = spawn('wt.exe', [
       '-w', 'new',
-      '--size', '125,38',
       '-d', dir,
       'node', '--experimental-strip-types', tuiPath, ...VIEW_ARGS.split(' ')
     ], { stdio: 'ignore', windowsHide: false, detached: true });
@@ -83,4 +96,46 @@ export function autoLaunchTui(): void {
   // Otomatik TUI/pencere açma kalıcı olarak tamamen devre dışı bırakıldı.
   // Kullanıcı gerek gördüğünde `launch_observatory_tui` aracı veya `observatory` CLI ile manuel açabilir.
   return;
+}
+
+/**
+ * Kullanıcının fiziksel masaüstünde (WinSta0\Default) interaktif bir terminal penceresi açar.
+ * Claude, Codex, OpenCode veya Agy oturumlarına doğrudan bağlanmak için kullanılır.
+ */
+export function launchInteractiveDesktopConsole(options: {
+  command: string;
+  cwd?: string;
+  title?: string;
+}): boolean {
+  const launchScript = getLaunchGuiScript();
+  const rawCwd = options.cwd || process.env.USERPROFILE || os.homedir();
+  const cwd = toShortPath(rawCwd);
+  const title = options.title || 'Agent Session';
+
+  if (launchScript && process.platform === 'win32') {
+    const tempLauncher = path.join(os.tmpdir(), `launch_session_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.cmd`);
+    const cmdContent = `@echo off\r\nchcp 65001 >nul\r\ntitle ${title}\r\ncd /d "${cwd}"\r\necho ========================================================\r\necho  Agent Observatory - Canli Oturum Devam Baglantisi\r\necho  Dizin: ${cwd}\r\necho  Komut: ${options.command}\r\necho ========================================================\r\necho.\r\n${options.command}\r\ncmd /k\r\n`;
+    fs.writeFileSync(tempLauncher, cmdContent, 'utf8');
+
+    spawn('powershell.exe', [
+      '-NoProfile',
+      '-ExecutionPolicy', 'Bypass',
+      '-File', launchScript,
+      '-ExePath', 'C:\\Windows\\System32\\cmd.exe',
+      '-Arguments', `/c "${tempLauncher}"`,
+      '-WorkingDirectory', cwd,
+      '-WindowTitleMatch', title
+    ], { stdio: 'ignore', windowsHide: false, detached: true }).unref();
+
+    return true;
+  }
+
+  // Fallback: doğrudan spawn
+  spawn('cmd.exe', ['/c', 'start', title, 'cmd.exe', '/k', `cd /d "${cwd}" && ${options.command}`], {
+    cwd,
+    stdio: 'ignore',
+    windowsHide: false,
+    detached: true
+  }).unref();
+  return true;
 }

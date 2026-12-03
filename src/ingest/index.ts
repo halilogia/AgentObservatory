@@ -90,17 +90,49 @@ function openSubagent(file: string, toolTurns: Map<string, string>): LineParser 
 }
 
 
-const TASTE_SIGNAL_RE = /(?:tercih|yerine|böyle yap|öyle yapma|kullanma|istiyorum|istemiyorum|always|never|prefer|instead|don't|do not)/i;
 const TASTE_WORKER_PATH = path.join(os.homedir(), '.gemini', 'config', 'taste_worker.py');
+// Command Code runs its own native taste system; feeding ours would split the
+// profile in two. Antigravity has its own Stop hook, so it is excluded as well.
+const TASTE_EXCLUDED_AGENTS = new Set(['agy', 'commandcode']);
 
-function triggerTasteLearner(agent: string, sessionId: string, prompt: string): void {
-  if (!fs.existsSync(TASTE_WORKER_PATH)) return;
+// Ayni tur icin birden fazla ingest gecisi ayni worker'i yeniden spawn ediyordu
+// (her spawn = bir konsol penceresi + bir API cagrisi). Bir kez spawn edilen
+// (ajan|oturum|istem) uclusu surec omru boyunca atlanir.
+const TASTE_SPAWNED = new Set<string>();
+// Otomasyon istemleri kullanici zevki degildir: devlog analizi ve alt ajan
+// talimatlari ayni metinle dakikada onlarca kez tetikleniyordu.
+const TASTE_SYNTHETIC = /^(?:SEN BIR |You are an? |Sen bir uzman|Asagida bir )/;
+// taste_worker.py --disable (settings.json learning=false) ise hic spawn etme:
+// aksi halde ogrenme kapali olsa bile her turda bir konsol penceresi aciliyordu.
+const TASTE_SETTINGS = path.join(os.homedir(), '.gemini', 'config', 'taste', 'settings.json');
+let tasteEnabledCache: { at: number; value: boolean } = { at: 0, value: true };
+
+function tasteLearningEnabled(): boolean {
+  const now = Date.now();
+  if (now - tasteEnabledCache.at < 5000) return tasteEnabledCache.value;
+  let value = true;
   try {
-    const child = spawn(
-      'python',
-      [TASTE_WORKER_PATH, '--agent', agent, '--session', sessionId, '--prompt', prompt],
-      { detached: true, stdio: 'ignore', windowsHide: true }
-    );
+    const s = JSON.parse(fs.readFileSync(TASTE_SETTINGS, 'utf8'));
+    value = s.learning !== false;
+  } catch {
+    value = true;
+  }
+  tasteEnabledCache = { at: now, value };
+  return value;
+}
+
+function triggerTasteLearner(agent: string, sessionId: string, prompt: string, context?: string): void {
+  if (!fs.existsSync(TASTE_WORKER_PATH)) return;
+  if (!tasteLearningEnabled()) return;
+  if (TASTE_SYNTHETIC.test(prompt.trim())) return;
+  const key = `${agent}|${sessionId}|${prompt.slice(0, 200)}`;
+  if (TASTE_SPAWNED.has(key)) return;
+  TASTE_SPAWNED.add(key);
+  if (TASTE_SPAWNED.size > 2000) TASTE_SPAWNED.clear();
+  try {
+    const args = [TASTE_WORKER_PATH, '--agent', agent, '--session', sessionId, '--prompt', prompt];
+    if (context && context.trim()) args.push('--context', context.slice(-3000));
+    const child = spawn('python', args, { detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
   } catch (err) {
     if (process.env.DEBUG_TASTE) console.error('[Ingest] Taste learner spawn error:', err);
@@ -162,12 +194,19 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
       count += batch.length;
       if (!opts.backfill) {
         for (const ev of evs) {
-          if (ev.type === 'task.completed' && ev.agent !== 'agy') {
+          if (ev.type === 'task.completed' && !TASTE_EXCLUDED_AGENTS.has(ev.agent)) {
             const task = store.getTask(ev.taskId);
-            if (task && task.prompt) {
+            // Subagent runs carry synthetic prompts ("You are ...") — they are
+            // not the user's taste, they are delegated instructions.
+            if (task && task.prompt && !task.parentTaskId) {
               const p = String(task.prompt);
-              if (p.length > 5 && TASTE_SIGNAL_RE.test(p)) {
-                triggerTasteLearner(ev.agent, ev.sessionId || task.sessionId || 'session', p);
+              if (p.length > 5) {
+                triggerTasteLearner(
+                  ev.agent,
+                  ev.sessionId || task.sessionId || 'session',
+                  p,
+                  task.assistantText || ''
+                );
               }
             }
           }
@@ -197,7 +236,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
       if (willStartAtEnd) {
         try {
           const fd = fs.openSync(f, 'r');
-          const buf = Buffer.alloc(Math.min(st.size, 10 * 1024 * 1024));
+          const buf = Buffer.alloc(Math.min(st.size, 1024 * 1024));
           const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
           fs.closeSync(fd);
           const chunk = buf.toString('utf8', 0, bytesRead);
@@ -213,7 +252,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
       if (!opts.backfill && st.birthtimeMs < startedAt) {
         try {
           const fd = fs.openSync(f, 'r');
-          const buf = Buffer.alloc(Math.min(st.size, 10 * 1024 * 1024));
+          const buf = Buffer.alloc(Math.min(st.size, 1024 * 1024));
           const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
           fs.closeSync(fd);
           initialTurn = countCommandCodeTurns(buf.toString('utf8', 0, bytesRead));
@@ -280,8 +319,17 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
   // Canlı modda dosya başına tick'te en fazla 2 MB: büyük geçmişi yetiştirirken tek tick yüzlerce ms kilitlemesin.
   const chunkLimit = (asyncDiscover ? 2 : 8) * 1024 * 1024;
 
+  // Canlı modda bir tick'te en fazla bu kadar dosya okunur: 24 saatlik birikim tek tick'te
+  // event loop'u kilitlemesin (ölçüm: derin backfill 350 sn), iş turlara yayılır.
+  const READ_FILES_PER_TICK = asyncDiscover ? 20 : Number.POSITIVE_INFINITY;
+  let readCursor = 0;
+
   const readNew = () => {
-    for (const [f, s] of files) {
+    const entries = [...files.entries()];
+    if (entries.length === 0) return;
+    const budget = Math.min(READ_FILES_PER_TICK, entries.length);
+    for (let k = 0; k < budget; k++) {
+      const [f, s] = entries[(readCursor + k) % entries.length];
       let size: number;
       try { size = fs.statSync(f).size; } catch { continue; }
       if (size < s.offset) { s.offset = 0; s.buf = ''; }
@@ -310,6 +358,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
         }
       } finally { fs.closeSync(fd); }
     }
+    readCursor = (readCursor + budget) % entries.length;
   };
 
   let n = 0;
@@ -319,7 +368,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
     // Disk taraması en sık 5 sn'de bir (bekleyen alt ajan varsa), normalde 15 sn'de bir.
     // İlk tarama her zaman senkron (ilk tick dosyaları hemen görsün); sonrakiler canlı modda arka planda.
     if (n++ % 15 === 0 || (pendingSubs && n % 5 === 0)) {
-      if (asyncDiscover && n > 1) void discoverAsync().catch((e: any) => log(`tarama hatası: ${e.message}`));
+      if (asyncDiscover) void discoverAsync().catch((e: any) => log(`tarama hatası: ${e.message}`));
       else discover();
     }
     readNew();
