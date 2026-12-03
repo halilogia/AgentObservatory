@@ -19,7 +19,7 @@ export const MIME: Record<string, string> = {
   '.webp': 'image/webp'
 };
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const CSP_BASE = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none';";
 
 /** Eşleşen statik web dosyasını güvenlik başlıkları ve jeton enjeksiyonu ile sunar. */
 export function serveStaticFile(
@@ -27,7 +27,8 @@ export function serveStaticFile(
   url: URL,
   res: http.ServerResponse,
   webDir: string,
-  token: string
+  token: string,
+  opts?: { sidecar?: boolean }
 ): boolean {
   if (method !== 'GET') return false;
   const staticFile = url.pathname === '/' ? 'index.html' : /^\/[\w-]+\.(html|js|css|svg|png|ico|webp)$/.test(url.pathname) ? url.pathname.slice(1) : '';
@@ -39,14 +40,19 @@ export function serveStaticFile(
   if (typeof body === 'string' && (staticFile === 'index.html' || staticFile === 'visual.html')) {
     body = body.replace('__OBS_TOKEN__', token);
   }
-  res.writeHead(200, {
+  const sidecar = Boolean(opts?.sidecar);
+  const csp = sidecar
+    ? `${CSP_BASE} frame-ancestors 'self' http://127.0.0.1:* http://localhost:* vscode-webview:`
+    : `${CSP_BASE} frame-ancestors 'self'`;
+  const headers: http.OutgoingHttpHeaders = {
     'Content-Type': MIME[ext] || 'text/plain',
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'Pragma': 'no-cache',
     'Expires': '0',
-    'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': CSP
-  });
+    'Content-Security-Policy': csp
+  };
+  if (!sidecar) headers['X-Frame-Options'] = 'DENY';
+  res.writeHead(200, headers);
   res.end(body);
   return true;
 }

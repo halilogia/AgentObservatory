@@ -35,6 +35,7 @@ export interface WebOptions {
   home?: string;
   detectTailscale?: () => Promise<import('./web_remote.ts').TsInfo>;
   accountPool?: AccountPoolManager;
+  sidecar?: boolean;
 }
 
 export interface WebConfig { roots?: string[]; folders?: string[] }
