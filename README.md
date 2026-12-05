@@ -66,8 +66,8 @@ Unify local AI coding CLI agents (`Claude Code`, `OpenAI Codex`, `Antigravity`, 
 ## 🚀 Installation & Quick Start
 
 ```bash
-git clone https://github.com/halilogia/agentobservatory.git
-cd agentobservatory
+git clone https://github.com/halilogia/AgentObservatory.git
+cd AgentObservatory
 npm install
 ```
 
