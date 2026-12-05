@@ -547,8 +547,8 @@
       cwdGroup.appendChild(el('label', 'hud-label', 'Hedef Proje Dizini (CWD):'));
       var cwdInput = el('input', 'hud-input');
       cwdInput.type = 'text';
-      cwdInput.placeholder = 'C:\\Users\\Halil Emre\\Desktop\\GitHub\\games\\PixelVFX-Arena';
-      cwdInput.value = 'C:\\Users\\Halil Emre\\Desktop\\GitHub\\games\\PixelVFX-Arena';
+      cwdInput.placeholder = '/path/to/your/project';
+      cwdInput.value = '';
       cwdGroup.appendChild(cwdInput);
       formGrid.appendChild(cwdGroup);
 

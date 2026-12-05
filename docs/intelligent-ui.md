@@ -13,7 +13,7 @@ Mevcut Agent Observatory MCP bağlantısı olan istemcide sunucuyu yeniden başl
   "mcpServers": {
     "agent-observatory": {
       "command": "node",
-      "args": ["--experimental-strip-types", "C:/Users/Halil Emre/Desktop/GitHub/Public/AgentObservatory/src/cli.ts", "mcp"]
+      "args": ["--experimental-strip-types", "/path/to/AgentObservatory/src/cli.ts", "mcp"]
     }
   }
 }
@@ -24,7 +24,7 @@ Bu `mcpServers` biçimi Claude Code içindir. Codex için eşdeğer proje `.code
 ```toml
 [mcp_servers.agent-observatory]
 command = "node"
-args = ["--experimental-strip-types", "C:/Users/Halil Emre/Desktop/GitHub/Public/AgentObservatory/src/cli.ts", "mcp"]
+args = ["--experimental-strip-types", "/path/to/AgentObservatory/src/cli.ts", "mcp"]
 ```
 
 Diğer istemcilerde aynı komut ve argümanları istemcinin MCP yapılandırma biçimine uyarlayın. MCP desteklemeyen bir CLI için bu yapılandırma tek başına yeterli değildir. Web ve MCP aynı `OBSERVATORY_DB` dosyasını kullanmalıdır; varsayılan `~/.observatory/observatory.sqlite`. Göreli browser yolu, web sunucusunun adresine eklenir; özel port kullanıyorsanız bağlantıyı ona göre açın.

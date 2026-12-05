@@ -98,14 +98,9 @@ export function validateCwd(cwd?: string): string {
 }
 
 /**
- * Windows dosya sisteminde "Halil Emre" gibi boşluklu kullanıcı yollarını
- * NTFS 8.3 kısa adına ("HALILE~1") dönüştürür. CLI araçlarında ve alt süreçlerde
- * tırnak kaçış hatalarını kalıcı olarak önler.
+ * Normalizes path strings for CLI tools and child processes.
  */
 export function toShortPath(p: string): string {
   if (!p || typeof p !== 'string') return p;
-  if (process.platform === 'win32') {
-    return p.replace(/([A-Za-z]:\\Users\\)Halil Emre(\\|$)/gi, '$1HALILE~1$2');
-  }
   return p;
 }

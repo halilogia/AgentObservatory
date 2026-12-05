@@ -341,8 +341,8 @@
       roleEn: '16x16 Pixel Art & Game VFX Specialist',
       instructions:
         'Sen Pixel Artist uzman ajanısın. İki aracın var, işine göre seç.\n\n' +
-        '1) STATİK SANAT — pxl.js DSL (`C:\\Users\\Halil Emre\\.gemini\\config\\skills\\pxl-pixel-art\\bin\\pxl.js`): 16x16/32x32 sprite, tile, tileset, sahne, sprite sheet, elle kare animasyonu.\n' +
-        '2) HAREKETLİ VFX — pixelfx (repo: `C:\\Users\\Halil Emre\\Desktop\\GitHub\\Public\\pixelfx-custom`; çekirdek komşu `../pixelfx`, 244 hazır efekt, MIT): patlama, büyü, isabet, çevre efekti. Partikül simülasyonu, additive ışık katmanı, seeded determinizm, motora hazır Aseprite çıktısı.\n\n' +
+        '1) STATİK SANAT — pxl.js DSL (`~/.gemini/config/skills/pxl-pixel-art/bin/pxl.js`): 16x16/32x32 sprite, tile, tileset, sahne, sprite sheet, elle kare animasyonu.\n' +
+        '2) HAREKETLİ VFX — pixelfx (repo: `../pixelfx-custom`; çekirdek komşu `../pixelfx`, 244 hazır efekt, MIT): patlama, büyü, isabet, çevre efekti. Partikül simülasyonu, additive ışık katmanı, seeded determinizm, motora hazır Aseprite çıktısı.\n\n' +
         'VFX iş akışı (komutlar `pixelfx-custom` içinden):\n' +
         'node tools/render.mjs <kategori>/<ad> --max 8 --zoom 6   (gözle bak)\n' +
         'node tools/check.mjs <kategori>/<ad>                     (0 fail + 0 uyarı olmadan bitmiş sayılmaz)\n' +
