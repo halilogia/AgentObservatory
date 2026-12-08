@@ -68,5 +68,27 @@ assert.strictEqual(so.length, 1);
 assert.strictEqual(so[0].events.length, 1);
 assert.strictEqual(so[0].events[0].data.name, 'Read');
 
+// Tailing mode (backfill: false) with pre-existing parent file still links in-flight subagent via toolTurns pre-scan
+const sub2Id = 'ext_claude_sub_c3d4';
+const sub2File = path.join(proj, SID, 'subagents', 'agent-c3d4.jsonl');
+fs.writeFileSync(sub2File, [
+  { isSidechain: true, agentId: 'c3d4', type: 'user', sessionId: SID, cwd: 'C:\\p', timestamp: '2026-10-23T19:00:02.000Z', message: { role: 'user', content: 'in-flight sub' } }
+].map(J).join(''));
+fs.writeFileSync(path.join(proj, SID, 'subagents', 'agent-c3d4.meta.json'), JSON.stringify({ agentType: 'general-purpose', toolUseId: 'toolu_AG' }));
+const past = new Date(Date.now() - 5000);
+fs.utimesSync(mainFile, past, past);
+fs.utimesSync(sub2File, past, past);
+const storeTail = new SqliteStore(':memory:');
+const hTail = startIngest({ sources: ['claude'], activeMinutes: 60, backfill: false, follow: false, store: storeTail, claudeDir: root, isManaged: () => false });
+for (let i = 0; i < 6; i++) hTail.tick();
+// Append a new subagent line after tailing started
+fs.appendFileSync(sub2File, J({ isSidechain: true, agentId: 'c3d4', type: 'assistant', sessionId: SID, timestamp: '2026-10-23T19:00:06.000Z', message: { id: 'ms3', stop_reason: 'end_turn', content: [{ type: 'text', text: 'tail-ok' }] } }));
+hTail.tick();
+hTail.stop();
+const tailSub = storeTail.getTask(sub2Id);
+assert.ok(tailSub, 'tailing mode must link subagent to pre-existing parent toolUseId');
+assert.strictEqual(tailSub!.parentTaskId, parentId);
+assert.ok(storeTail.getEvents(sub2Id).some((e) => e.type === 'message.delta' && (e.data as any).text === 'tail-ok'));
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log('ingest_subagents OK');

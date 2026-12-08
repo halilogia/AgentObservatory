@@ -47,7 +47,12 @@ async function executeAgentTool(opts: ExecuteAgentOptions) {
   }
 }
 
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
 function buildResumeCommand(agent: string, sessionId?: string): string {
+  if (sessionId && !SESSION_ID_RE.test(sessionId)) {
+    throw new Error(`Geçersiz oturum kimliği: ${sessionId}`);
+  }
   switch (agent) {
     case 'claude':
       return sessionId ? `claude --resume ${sessionId}` : 'claude';
@@ -261,27 +266,35 @@ export function registerAgentTools(server: McpServer): void {
         }
       }
 
-      const resumeCmd = buildResumeCommand(targetAgent, targetSessionId);
-      const winTitle = `[${targetAgent.toUpperCase()}] ${targetSessionId ? targetSessionId.slice(0, 8) : 'Session'} - ${promptSnippet || 'Interactive'}`;
-      const success = launchInteractiveDesktopConsole({
-        command: resumeCmd,
-        cwd: targetCwd,
-        title: winTitle
-      });
+      try {
+        if (targetCwd) targetCwd = validateCwd(targetCwd);
+        const resumeCmd = buildResumeCommand(targetAgent, targetSessionId);
+        const winTitle = `[${targetAgent.toUpperCase()}] ${targetSessionId ? targetSessionId.slice(0, 8) : 'Session'} - ${promptSnippet || 'Interactive'}`;
+        const success = launchInteractiveDesktopConsole({
+          command: resumeCmd,
+          cwd: targetCwd,
+          title: winTitle
+        });
 
-      if (!success) {
+        if (!success) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Pencere açılamadı. Komut: ${resumeCmd}` }]
+          };
+        }
+
+        return {
+          content: [{
+            type: 'text',
+            text: `[Masaüstü Penceresi Açıldı] ${targetAgent.toUpperCase()} oturumu fiziksel masaüstünüzde (WinSta0\\Default) başlatıldı.\n- Oturum ID: ${targetSessionId || '(yeni)'}\n- Çalışma Dizini: ${targetCwd || '(varsayılan)'}\n- Yürütülen Komut: \`${resumeCmd}\``
+          }]
+        };
+      } catch (err: any) {
         return {
           isError: true,
-          content: [{ type: 'text', text: `Pencere açılamadı. Komut: ${resumeCmd}` }]
+          content: [{ type: 'text', text: `Oturum açma hatası: ${err.message}` }]
         };
       }
-
-      return {
-        content: [{
-          type: 'text',
-          text: `[Masaüstü Penceresi Açıldı] ${targetAgent.toUpperCase()} oturumu fiziksel masaüstünüzde (WinSta0\\Default) başlatıldı.\n- Oturum ID: ${targetSessionId || '(yeni)'}\n- Çalışma Dizini: ${targetCwd || '(varsayılan)'}\n- Yürütülen Komut: \`${resumeCmd}\``
-        }]
-      };
     }
   );
 

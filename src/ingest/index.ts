@@ -64,19 +64,52 @@ function agyCandidates(root: string, entries: fs.Dirent[]): string[] {
 }
 
 /** Observatory'nin kendi başlattığı görevle aynı istem + yakın zaman: çift kayıt olmasın. */
-export function makeManagedCheck(dbPath?: string): ManagedCheck {
+export function makeManagedCheck(dbPath?: string): ManagedCheck & { close?: () => void } {
   const p = dbPath || process.env.OBSERVATORY_DB || path.join(os.homedir(), '.observatory', 'observatory.sqlite');
+  let db: DatabaseSync | null = null;
   let stmt: StatementSync | null = null;
-  return (agent, prompt, ts) => {
+  const check = ((agent, prompt, ts) => {
     try {
       // her yeni istemde yeniden derlenmesin: bağlantı ve ifade bir kez hazırlanır
-      stmt = stmt || new DatabaseSync(p, { readOnly: true }).prepare(
-        "SELECT 1 FROM tasks WHERE agent = ? AND prompt = ? AND ABS(start_time - ?) < 180000 AND task_id NOT LIKE 'ext\\_%' ESCAPE '\\' LIMIT 1"
-      );
+      if (!stmt) {
+        db = new DatabaseSync(p, { readOnly: true });
+        stmt = db.prepare(
+          "SELECT 1 FROM tasks WHERE agent = ? AND prompt = ? AND ABS(start_time - ?) < 180000 AND task_id NOT LIKE 'ext\\_%' ESCAPE '\\' LIMIT 1"
+        );
+      }
       const row = stmt.get(agent, prompt, ts);
       return !!row;
     } catch { return false; }
+  }) as ManagedCheck & { close?: () => void };
+  check.close = () => {
+    try { db?.close(); } catch { /* ignore */ }
+    db = null;
+    stmt = null;
   };
+  return check;
+}
+
+/** Dosyayı 1 MB parçalarla okuyup her satırı işler (büyük dosyalarda tur/alt-ajan taraması kesilmesin). */
+function scanFileLines(filePath: string, onLine: (line: string) => void): void {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(1024 * 1024);
+    let carry = '';
+    let pos = 0;
+    while (true) {
+      const bytesRead = fs.readSync(fd, buf, 0, buf.length, pos);
+      if (bytesRead <= 0) break;
+      pos += bytesRead;
+      const parts = (carry + buf.toString('utf8', 0, bytesRead)).split('\n');
+      carry = parts.pop() || '';
+      for (const line of parts) {
+        if (line.trim()) onLine(line);
+      }
+    }
+    if (carry.trim()) onLine(carry);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /** subagents/agent-<id>.jsonl için ayrıştırıcı; ebeveyn bilinmiyorsa null. */
@@ -229,19 +262,21 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
       // alt ajan dosyası: ebeveyn görev, meta dosyasındaki toolUseId ile bulunur; ana kayıt henüz okunmadıysa sonra yeniden denenir
       const sub = openSubagent(f, toolTurns);
       if (!sub) { pendingSubs = true; return; }
+      if (!opts.backfill && st.birthtimeMs < startedAt) {
+        try {
+          let lineIdx = 0;
+          scanFileLines(f, (line) => { sub.push(line, `prescan:${lineIdx++}`); });
+        } catch { /* okunamazsa baştan başlar */ }
+      }
       parser = sub;
     } else if (src === 'agy') {
       let initialTurn = 0;
       const willStartAtEnd = !opts.backfill && st.birthtimeMs < startedAt;
       if (willStartAtEnd) {
         try {
-          const fd = fs.openSync(f, 'r');
-          const buf = Buffer.alloc(Math.min(st.size, 1024 * 1024));
-          const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
-          fs.closeSync(fd);
-          const chunk = buf.toString('utf8', 0, bytesRead);
-          const matches = chunk.match(/"type"\s*:\s*"USER_INPUT"/g);
-          if (matches) initialTurn = matches.length;
+          scanFileLines(f, (line) => {
+            if (/"type"\s*:\s*"USER_INPUT"/.test(line)) initialTurn++;
+          });
         } catch { /* dosya okuma hatasında 0'dan başlar */ }
       }
       parser = new AntigravityLineParser(isManaged, conversationIdFromPath(f), f, initialTurn);
@@ -251,16 +286,30 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
       let initialTurn = 0;
       if (!opts.backfill && st.birthtimeMs < startedAt) {
         try {
-          const fd = fs.openSync(f, 'r');
-          const buf = Buffer.alloc(Math.min(st.size, 1024 * 1024));
-          const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
-          fs.closeSync(fd);
-          initialTurn = countCommandCodeTurns(buf.toString('utf8', 0, bytesRead));
+          scanFileLines(f, (line) => {
+            initialTurn += countCommandCodeTurns(line);
+          });
         } catch { /* okunamazsa 0'dan başlar */ }
       }
       parser = new CommandCodeLineParser(isManaged, commandCodeSessionIdFromPath(f), initialTurn);
     }
-    else parser = src === 'claude' ? new ClaudeLineParser(isManaged, toolTurns) : new CodexLineParser(isManaged);
+    else if (src === 'claude') {
+      let initialTurn = 0;
+      if (!opts.backfill && st.birthtimeMs < startedAt) {
+        try {
+          const preParser = new ClaudeLineParser(() => false, toolTurns);
+          let lineIdx = 0;
+          scanFileLines(f, (line) => {
+            const evs = preParser.push(line, `prescan:${lineIdx++}`);
+            for (const ev of evs) {
+              if (ev.type === 'task.started') initialTurn++;
+            }
+          });
+        } catch { /* okunamazsa 0'dan başlar */ }
+      }
+      parser = new ClaudeLineParser(isManaged, toolTurns, initialTurn);
+    }
+    else parser = new CodexLineParser(isManaged);
     // ingest başladıktan sonra oluşan dosya baştan okunur; eski dosyada yalnızca yeni eklenenler
     files.set(f, { offset: opts.backfill || st.birthtimeMs >= startedAt ? 0 : st.size, buf: '', parser, src });
     log(`izleniyor (${src}): ${path.basename(f)}`);
@@ -331,7 +380,10 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
     for (let k = 0; k < budget; k++) {
       const [f, s] = entries[(readCursor + k) % entries.length];
       let size: number;
-      try { size = fs.statSync(f).size; } catch { continue; }
+      try { size = fs.statSync(f).size; } catch (err: any) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') files.delete(f);
+        continue;
+      }
       if (size < s.offset) { s.offset = 0; s.buf = ''; }
       if (size === s.offset) continue;
       const fd = fs.openSync(f, 'r');
@@ -367,10 +419,13 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
     const before = count;
     // Disk taraması en sık 5 sn'de bir (bekleyen alt ajan varsa), normalde 15 sn'de bir.
     // İlk tarama her zaman senkron (ilk tick dosyaları hemen görsün); sonrakiler canlı modda arka planda.
-    if (n++ % 15 === 0 || (pendingSubs && n % 5 === 0)) {
+    if (n === 0) {
+      discover();
+    } else if (n % 15 === 0 || (pendingSubs && n % 5 === 0)) {
       if (asyncDiscover) void discoverAsync().catch((e: any) => log(`tarama hatası: ${e.message}`));
       else discover();
     }
+    n++;
     readNew();
     if (oc) { try { write(oc.poll()); } catch (e: any) { log(`OpenCode okunamadı: ${e.message}`); } }
     if (cl) { try { write(cl.poll()); } catch (e: any) { log(`Cline okunamadı: ${e.message}`); } }
@@ -382,7 +437,7 @@ export function startIngest(opts: IngestOptions): { tick: () => number; stop: ()
     return count - before;
   };
   const timer = opts.follow ? setInterval(tick, 1000) : null;
-  return { tick, stop: () => { stopped = true; if (timer) clearInterval(timer); oc?.close(); } };
+  return { tick, stop: () => { stopped = true; if (timer) clearInterval(timer); oc?.close(); if (!opts.isManaged) (isManaged as { close?: () => void }).close?.(); } };
 }
 
 export async function runIngest(args: string[]): Promise<void> {

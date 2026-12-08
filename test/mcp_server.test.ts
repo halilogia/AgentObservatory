@@ -69,6 +69,15 @@ try {
     assert.doesNotMatch(JSON.stringify(result.content), /Invalid arguments|Unsupported agent/);
   }
   console.log('✔ MCP stdio: Command Code accepted by run_agent and start_task');
+
+  const badSession = await client.callTool({ name: 'open_agent_session', arguments: { agent: 'claude', session_id: 'abc & calc', cwd: dir } });
+  assert.strictEqual(badSession.isError, true, 'open_agent_session must reject unsafe session_id');
+
+  const victimDir = path.join(dir, 'victim-keep');
+  fs.mkdirSync(victimDir, { recursive: true });
+  const badCleanup = await client.callTool({ name: 'cleanup_worktree', arguments: { repo_path: dir, worktree_path: victimDir } });
+  assert.strictEqual(badCleanup.isError, true, 'cleanup_worktree must reject non-worktree directory');
+  assert.ok(fs.existsSync(victimDir), 'cleanup_worktree must not delete arbitrary directories');
 } finally {
   await client.close();
   await transport.close();

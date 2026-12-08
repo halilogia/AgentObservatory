@@ -11,13 +11,13 @@
 | :--- | :--- |
 | Sürüm | `1.0.0-rc.1` |
 | Aşama | v1.0 + v1.1 tamamlandı, rc sertleştirme |
-| Doğrulama | `npm run typecheck` + `npm test` (60+ test dosyası) |
+| Doğrulama | `npm run typecheck` + `npm test` (70 test dosyası) |
 
 ---
 
 ## Devam eden (rc sertleştirme)
 
-- [ ] Test zincirini tek komutta yeşil tutmak: `npm test` her adaptör, web
+- [x] Test zincirini tek komutta yeşil tutmak: `npm test` her adaptör, web
       rotası ve MCP sözleşmesini kapsıyor; kırılan dosya ayrı ayrı değil,
       zincirin tamamı üzerinden doğrulanır.
 - [ ] Intelligent UI sözleşmesini dondurmak: `ui`, `ui_patch`, `ui_read`,

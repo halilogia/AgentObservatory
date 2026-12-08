@@ -8,6 +8,14 @@
   }
 
   var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
   var el = function (tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -265,10 +273,10 @@
 
           ev.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-              <span><strong>${timeStr}</strong> ${task.agent.toUpperCase()}</span>
+              <span><strong>${timeStr}</strong> ${esc(String(task.agent || '').toUpperCase())}</span>
               ${task.loopUntilRateLimit ? '<span style="font-size:9px;background:rgba(0,0,0,0.3);padding:1px 3px;border-radius:3px;">🔁</span>' : ''}
             </div>
-            <div style="font-size:10px;opacity:0.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${task.title}</div>
+            <div style="font-size:10px;opacity:0.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(task.title)}</div>
           `;
           ev.title = `[${task.agent.toUpperCase()}] ${task.title}\nModel: ${task.model || 'Default'}\nPrompt: ${task.prompt}\nKlasör: ${task.cwd}\nDurum: ${task.status}`;
 
@@ -379,15 +387,15 @@
         ev.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <div style="font-size:12px;font-weight:700;">
-              ${timeStr} • ${task.agent.toUpperCase()} 
-              ${task.model ? `<span style="opacity:0.85;font-weight:normal;">(${task.model})</span>` : ''}
+              ${timeStr} • ${esc(String(task.agent || '').toUpperCase())} 
+              ${task.model ? `<span style="opacity:0.85;font-weight:normal;">(${esc(task.model)})</span>` : ''}
               ${task.loopUntilRateLimit ? '<span class="hud-badge hud-badge-loop" style="margin-left:6px;">🔁 LOOP</span>' : ''}
-              — ${task.title}
+              — ${esc(task.title)}
             </div>
             <button class="hud-btn btn-sm" style="background:rgba(0,0,0,0.3);border:none;color:#fff;cursor:pointer;padding:2px 6px;" title="Şimdi Tetikle">▶ Tetikle</button>
           </div>
           <div style="font-size:11px;opacity:0.9;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-            Talimat: "${task.prompt}" • Hedef Dizin: ${task.cwd ? task.cwd.split(/[\\\\/]/).pop() : 'Default'}
+            Talimat: "${esc(task.prompt)}" • Hedef Dizin: ${esc(task.cwd ? task.cwd.split(/[\\\\/]/).pop() : 'Default')}
           </div>
         `;
 

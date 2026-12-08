@@ -136,32 +136,45 @@ export class AgentRunner {
       leaseWorktree = decision.lease?.worktreePath ?? null;
     }
 
-    const prepared = this.accountPool.prepareAccountForTask(adapter.name, options.account);
+    let prepared: ReturnType<AccountPoolManager['prepareAccountForTask']>;
+    let cmd: ReturnType<BaseAdapter['buildCommand']>;
+    let portReserved = false;
+    try {
+      prepared = this.accountPool.prepareAccountForTask(adapter.name, options.account);
 
-    const cmd = adapter.buildCommand({
-      ...options,
-      taskId,
-      cwd: effectiveCwd,
-      effort: options.effort,
-      model: options.model
-    });
+      cmd = adapter.buildCommand({
+        ...options,
+        taskId,
+        cwd: effectiveCwd,
+        effort: options.effort,
+        model: options.model
+      });
 
-    // Ajan süreci lease kimliğini taşır: git kapısı bu süreçten gelen commit'i kendi yazımı sayar.
-    if (leaseId) {
-      cmd.env = { ...cmd.env, OBSERVATORY_TASK_ID: taskId, OBSERVATORY_LEASE_ID: leaseId };
+      // Ajan süreci lease kimliğini taşır: git kapısı bu süreçten gelen commit'i kendi yazımı sayar.
+      if (leaseId) {
+        cmd.env = { ...cmd.env, OBSERVATORY_TASK_ID: taskId, OBSERVATORY_LEASE_ID: leaseId };
+      }
+      // Görev başına port: iki ajan aynı dev sunucu portunu açmasın.
+      const taskPort = globalPortAllocator.reserve(taskId);
+      portReserved = true;
+      cmd.env = { ...cmd.env, OBSERVATORY_TASK_PORT: String(taskPort) };
+      cmd.env = Object.assign({}, cmd.env, prepared.env);
+
+      autoLaunchTui();
+    } catch (err) {
+      if (portReserved) globalPortAllocator.release(taskId);
+      if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, 'hazırlık hatası');
+      throw err;
     }
-    // Görev başına port: iki ajan aynı dev sunucu portunu açmasın.
-    const taskPort = globalPortAllocator.reserve(taskId);
-    cmd.env = { ...cmd.env, OBSERVATORY_TASK_PORT: String(taskPort) };
-    cmd.env = Object.assign({}, cmd.env, prepared.env);
-
-    autoLaunchTui();
 
     const promise = new Promise<TaskSummary>((resolve, reject) => {
       let child: ChildProcess;
       try {
         const useShell = process.platform === 'win32' && /\.(cmd|bat|ps1)$/i.test(cmd.exe);
-        child = spawn(cmd.exe, cmd.args, {
+        const quoteShellArg = (s: string) => (s === '' || /[\s"&|<>^%!]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s);
+        const spawnExe = useShell ? quoteShellArg(cmd.exe) : cmd.exe;
+        const spawnArgs = useShell ? cmd.args.map(quoteShellArg) : cmd.args;
+        child = spawn(spawnExe, spawnArgs, {
           cwd: cmd.cwd,
           env: cmd.env,
           stdio: ['pipe', 'pipe', 'pipe'],
@@ -170,6 +183,8 @@ export class AgentRunner {
         });
       } catch (err: any) {
         globalPortAllocator.release(taskId);
+        if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç başlatılamadı: ${err.message}`);
+        adapter.cleanupTask?.(taskId);
         this.store.recordEvent(createEvent({
           taskId,
           sessionId,
@@ -181,8 +196,8 @@ export class AgentRunner {
         return reject(err);
       }
 
-      // OpenCode may keep waiting for stdin EOF after completing a prompt passed in argv.
-      if (adapter.name === 'opencode' || adapter.name === 'commandcode' || adapter.name === 'codex' || adapter.name === 'cline') child.stdin?.end();
+      // Close stdin for non-interactive adapters so CLIs do not hang waiting for EOF.
+      if (adapter.name !== 'claude') child.stdin?.end();
 
       const defaultModel = adapter.name === 'codex'
         ? (process.env.CODEX_DEFAULT_MODEL || 'gpt-6-astra')
@@ -282,6 +297,7 @@ export class AgentRunner {
         this.activeProcesses.delete(taskId);
         globalPortAllocator.release(taskId);
         if (options.repoLease !== 'off') globalRepoLeaseManager.finish(taskId, `süreç hatası: ${err.message}`);
+        adapter.cleanupTask?.(taskId);
         if (!entry.isCancelled) {
           this.store.recordEvent(createEvent({
             taskId,
@@ -430,6 +446,7 @@ export class AgentRunner {
       entry.isCancelled = true;
       if (entry.timer) clearTimeout(entry.timer);
       if (entry.inactivityTimer) clearTimeout(entry.inactivityTimer);
+      if (entry.leaseHeartbeat) clearInterval(entry.leaseHeartbeat);
 
       // Record cancellation FIRST so any subsequent exit code is ignored
       this.store.recordEvent(createEvent({
@@ -443,7 +460,7 @@ export class AgentRunner {
       // Synchronously terminate full process tree on Windows
       if (process.platform === 'win32' && entry.child.pid) {
         try {
-          execFileSync('taskkill', ['/pid', String(entry.child.pid), '/T', '/F'], { stdio: 'ignore' });
+          execFileSync('taskkill', ['/pid', String(entry.child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
         } catch {
           try { entry.child.kill('SIGTERM'); } catch {}
         }

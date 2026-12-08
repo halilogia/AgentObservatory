@@ -236,4 +236,14 @@ assert.ok(isInjectedText('<recommended_plugins>\nx\n</recommended_plugins>'), 'e
 assert.ok(!isInjectedText('Normal bir istem'), 'normal istem enjekte sayılmamalı');
 assert.ok(isInjectedText('[Image: source: C:/Users/x/1.png]'), 'ekran görüntüsü yol satırı yeni istem sayılmamalı');
 assert.ok(!isInjectedText('<USER_REQUEST>merhaba</USER_REQUEST>'), 'Antigravity kullanıcı istemi enjekte sayılmamalı');
+
+// Verify camelCase usage normalization reaches SqliteStore for claude, codex, and opencode
+assert.strictEqual(mem.getTask('ext_claude_024d25c1eb_1')?.usage.inputTokens, 20, 'claude ingest usage.inputTokens');
+assert.strictEqual(mem.getTask('ext_claude_024d25c1eb_1')?.usage.outputTokens, 7, 'claude ingest usage.outputTokens');
+cxOk.forEach((e) => mem.recordEvent(toTaskEvent(e)));
+assert.strictEqual(mem.getTask('ext_codex_01a16a9207_1')?.usage.inputTokens, 100, 'codex ingest usage.inputTokens');
+assert.strictEqual(mem.getTask('ext_codex_01a16a9207_1')?.usage.outputTokens, 9, 'codex ingest usage.outputTokens');
+ocEv.forEach((e) => mem.recordEvent(toTaskEvent(e)));
+assert.strictEqual(mem.getTask('ext_opencode_sesabcdef1_1')?.usage.inputTokens, 50, 'opencode ingest usage.inputTokens');
+assert.strictEqual(mem.getTask('ext_opencode_sesabcdef1_1')?.usage.outputTokens, 3, 'opencode ingest usage.outputTokens');
 console.log('✔ ingest: claude / codex (kota hatası dahil) / opencode / antigravity ayrıştırma, tekrar yazma güvenliği');

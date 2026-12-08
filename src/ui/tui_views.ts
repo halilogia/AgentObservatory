@@ -124,11 +124,13 @@ export function renderTasteView(): void {
 
 let scheduleTasks: ScheduledTask[] = [];
 let scheduleSelectedIndex = 0;
+let scheduleScrollOffset = 0;
 
 export function showScheduleView(): ScheduledTask[] {
   setViewMode('schedule');
   scheduleTasks = getScheduledTasks().sort((a, b) => new Date(a.nextRunAt).getTime() - new Date(b.nextRunAt).getTime());
   scheduleSelectedIndex = 0;
+  scheduleScrollOffset = 0;
   renderScheduleView();
   return scheduleTasks;
 }
@@ -180,7 +182,10 @@ export function renderScheduleView(): void {
     lines.push(paint('gray', '   Web HUD üzerinden (http://127.0.0.1:8788/) yeni zamanlanmış görev ekleyebilirsiniz.'));
     lines.push('');
   } else {
-    for (let i = 0; i < items.length; i++) {
+    const win = computeWindow(scheduleSelectedIndex, scheduleScrollOffset, total, 5);
+    scheduleScrollOffset = win.offset;
+    if (win.hasAbove) lines.push(paint('gray', `   ▲ daha fazla (${win.offset} görev yukarıda)`));
+    for (let i = win.offset; i < win.end; i++) {
       const task = items[i];
       const selected = i === scheduleSelectedIndex;
       const targetDate = new Date(task.nextRunAt);
@@ -207,6 +212,7 @@ export function renderScheduleView(): void {
       }
       lines.push(paint('gray', '·'.repeat(width)));
     }
+    if (win.hasBelow) lines.push(paint('gray', `   ▼ daha fazla (${total} görevden ${scheduleSelectedIndex + 1}'üncüsü)`));
   }
 
   lines.push(paint('cyan', '═'.repeat(width)));
@@ -219,6 +225,7 @@ let quotaData: QuotaData | null = null;
 export async function showQuotaView(): Promise<void> {
   setViewMode('quota');
   quotaData = await getTriQuotaTelemetry();
+  if (getViewMode() !== 'quota') return;
   renderQuotaView();
 }
 
@@ -227,6 +234,7 @@ export function handleQuotaKey(key: string): 'live' | 'handled' | null {
   if (key === 'r' || key === 'R') {
     getTriQuotaTelemetry().then(q => {
       quotaData = q;
+      if (getViewMode() !== 'quota') return;
       renderQuotaView();
     });
     return 'handled';

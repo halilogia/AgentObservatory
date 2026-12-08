@@ -4,7 +4,7 @@
   const t = (key, params) => I18N ? I18N.t(key, params) : key;
   const host = document.getElementById('visual-root'); const key = new URLSearchParams(location.search).get('id');
   const langBtn = document.getElementById('langBtn'); const themeBtn = document.getElementById('themeBtn'); const deleteBtn = document.getElementById('deleteBtn');
-  let revision = 0; let generation = 0; let readOnly = false; let stateKey = ''; let state = null;
+  let revision = 0; let generation = 0; let readOnly = false; let stateKey = ''; let state = null; let renderedLang = I18N ? I18N.language : '';
   let documents = []; let query = '';
   function syncChrome() {
     if (I18N) I18N.applyDom();
@@ -56,7 +56,7 @@
     input.addEventListener('input', () => { query = input.value; renderList(true); });
     if (focusInput) { input.focus({ preventScroll: true }); if (position !== null) input.setSelectionRange(position, position); }
   }
-  async function load() {
+  async function load(force = false) {
     const request = ++generation;
     try {
       const response = await fetch('/api/ui' + (key ? '?id=' + encodeURIComponent(key) : '')); const data = await response.json();
@@ -64,10 +64,11 @@
       if (response.status === 404) { revision = 0; state = null; stateKey = ''; host.replaceChildren(); const missing = document.createElement('p'); missing.className = 'visual-state'; missing.textContent = t('ui.error'); host.append(missing); if (deleteBtn) deleteBtn.hidden = true; return; }
       if (!response.ok) throw new Error(data.error || t('ui.error'));
       if (key) {
+        const curLang = I18N ? I18N.language : '';
         if (data.document.revision < revision) return;
         const nextStateKey = JSON.stringify(data.state);
-        if (data.document.revision === revision && stateKey === nextStateKey) return;
-        state = data.state; stateKey = nextStateKey;
+        if (!force && data.document.revision === revision && stateKey === nextStateKey && renderedLang === curLang) return;
+        state = data.state; stateKey = nextStateKey; renderedLang = curLang;
         const old = host.querySelector('.iui-document');
         const element = ObsUI.replace(old, data.document, { onAction: action, readOnly, state });
         if (!old) host.replaceChildren(element);
@@ -86,7 +87,7 @@
   function scheduleLoad() { if (loadTimer) clearTimeout(loadTimer); loadTimer = setTimeout(() => { loadTimer = null; void load(); }, 200); }
   if (I18N) I18N.init();
   syncChrome();
-  if (I18N) I18N.on('languageChanged', () => { syncChrome(); if (key) void load(); else renderList(false); });
+  if (I18N) I18N.on('languageChanged', () => { syncChrome(); if (key) void load(true); else renderList(false); });
   if (langBtn) langBtn.addEventListener('click', () => { if (I18N) I18N.changeLanguage(I18N.language === 'tr' ? 'en' : 'tr'); });
   if (themeBtn) themeBtn.addEventListener('click', () => { if (!window.ObsTheme) return; ObsTheme.set(ObsTheme.get() === 'dark' ? 'light' : 'dark'); syncChrome(); });
   if (deleteBtn) deleteBtn.addEventListener('click', async () => {

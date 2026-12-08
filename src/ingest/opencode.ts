@@ -141,7 +141,22 @@ export class OpenCodeDbSource {
       out.push(this.event(r, st, 'tool.invoked', { id: pd.callID, name: pd.tool, input: pd.state.input ?? {} }, 'call'));
       out.push(this.event(r, st, 'tool.completed', { toolUseId: pd.callID, output: String(pd.state.output ?? pd.state.error ?? '') }, 'out'));
     } else if (pd.type === 'step-finish') {
-      if (pd.tokens) out.push(this.event(r, st, 'usage.updated', { usage: { input_tokens: pd.tokens.input ?? 0, output_tokens: pd.tokens.output ?? 0 } }, 'usage'));
+      if (pd.tokens) {
+        const inTok = pd.tokens.input ?? 0;
+        const outTok = pd.tokens.output ?? 0;
+        const cacheTok = pd.tokens.cache?.read ?? 0;
+        const reasonTok = pd.tokens.reasoning ?? 0;
+        out.push(this.event(r, st, 'usage.updated', {
+          usage: {
+            inputTokens: inTok,
+            cachedTokens: cacheTok,
+            outputTokens: outTok,
+            reasoningTokens: reasonTok,
+            input_tokens: inTok,
+            output_tokens: outTok
+          }
+        }, 'usage'));
+      }
       if (pd.reason === 'stop') { out.push(this.event(r, st, 'task.completed', { exitCode: 0 }, 'end')); st.open = false; }
     }
   }
@@ -176,8 +191,19 @@ export class OpenCodeDbSource {
         return;
       }
       if (pd.tokens) {
+        const inTok = pd.tokens.input ?? 0;
+        const outTok = pd.tokens.output ?? 0;
+        const cacheTok = pd.tokens.cache?.read ?? 0;
+        const reasonTok = pd.tokens.reasoning ?? 0;
         out.push(this.event(r, st, 'usage.updated', {
-          usage: { input_tokens: pd.tokens.input ?? 0, output_tokens: pd.tokens.output ?? 0 }
+          usage: {
+            inputTokens: inTok,
+            cachedTokens: cacheTok,
+            outputTokens: outTok,
+            reasoningTokens: reasonTok,
+            input_tokens: inTok,
+            output_tokens: outTok
+          }
         }, 'usage'));
       }
       const content: any[] = Array.isArray(pd.content) ? pd.content : [];

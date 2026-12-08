@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { globalSqlite } from '../core/sqlite_store.ts';
+import { globalSqlite, canonicalRepoPath } from '../core/sqlite_store.ts';
 import type { RepoLease, RepoLeaseMode, SqliteStore } from '../core/sqlite_store.ts';
 import { WorktreeManager, globalWorktreeManager } from './worktree_manager.ts';
 
@@ -54,14 +54,15 @@ export class RepoLeaseManager {
     }
 
     const isGit = this.worktrees.isGitRepo(repoPath);
+    const leaseRepoPath = isGit ? this.worktrees.mainRepoOf(repoPath) : repoPath;
 
     if (mode === 'auto' || mode === 'in_place') {
       const attempt = this.store.acquireRepoLease({
-        repoPath,
+        repoPath: leaseRepoPath,
         taskId: options.taskId,
         agent: options.agent,
         mode: 'in_place',
-        baseSha: isGit ? this.safeHeadSha(repoPath) : null,
+        baseSha: isGit ? this.safeHeadSha(leaseRepoPath) : null,
         ttlMs,
         now: options.now
       });
@@ -92,17 +93,29 @@ export class RepoLeaseManager {
       }
     }
 
+    if (!isGit) {
+      return {
+        granted: false,
+        mode: 'worktree',
+        cwd: repoPath,
+        lease: null,
+        worktreeCreated: false,
+        reason: 'Git deposu değil: worktree izolasyonu mümkün değil.'
+      };
+    }
+
     // İzole çalışma: her zaman yeni worktree + kendi lease satırı.
-    const created = this.worktrees.createAgentWorktree(repoPath, options.taskId);
-    this.linkWorktreeDependencies(repoPath, created.worktreePath);
+    const created = this.worktrees.createAgentWorktree(leaseRepoPath, options.taskId);
+    const canonicalWtPath = canonicalRepoPath(created.worktreePath);
+    this.linkWorktreeDependencies(leaseRepoPath, canonicalWtPath);
     const lease = this.store.acquireRepoLease({
-      repoPath,
+      repoPath: leaseRepoPath,
       taskId: options.taskId,
       agent: options.agent,
       mode: 'worktree',
-      worktreePath: created.worktreePath,
+      worktreePath: canonicalWtPath,
       branch: created.branch,
-      baseSha: this.safeHeadSha(repoPath),
+      baseSha: this.safeHeadSha(leaseRepoPath),
       ttlMs,
       now: options.now
     });
@@ -110,9 +123,9 @@ export class RepoLeaseManager {
     if (!lease.granted || !lease.lease) {
       // Worktree açıldı ama kaydı tutulamadı: geri al, yarım izolasyon bırakma.
       try {
-        this.worktrees.removeWorktree(repoPath, created.worktreePath, true);
+        this.worktrees.removeWorktree(leaseRepoPath, canonicalWtPath, true);
       } catch (cleanupErr: any) {
-        process.stderr.write(`[RepoLease] Yarım worktree geri alınamadı (${created.worktreePath}): ${cleanupErr.message}\n`);
+        process.stderr.write(`[RepoLease] Yarım worktree geri alınamadı (${canonicalWtPath}): ${cleanupErr.message}\n`);
       }
       return {
         granted: false,
@@ -128,7 +141,7 @@ export class RepoLeaseManager {
     return {
       granted: true,
       mode: 'worktree',
-      cwd: created.worktreePath,
+      cwd: canonicalWtPath,
       lease: lease.lease,
       worktreeCreated: created.created
     };
@@ -155,11 +168,12 @@ export class RepoLeaseManager {
 
     let worktreeRemoved = false;
     if (lease.worktreePath && options.removeWorktree !== false) {
+      const targetWt = canonicalRepoPath(lease.worktreePath);
       try {
-        this.worktrees.removeWorktree(lease.repoPath, lease.worktreePath, options.force !== false);
+        this.worktrees.removeWorktree(lease.repoPath, targetWt, options.force !== false);
         worktreeRemoved = true;
       } catch (removeErr: any) {
-        process.stderr.write(`[RepoLease] Worktree silinemedi (${lease.worktreePath}): ${removeErr.message}\n`);
+        process.stderr.write(`[RepoLease] Worktree silinemedi (${targetWt}): ${removeErr.message}\n`);
         worktreeRemoved = false;
       }
     }

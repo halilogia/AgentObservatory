@@ -7,6 +7,37 @@ import { classifyFailure } from '../core/failure.ts';
 
 const ENGINES = ['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'copilot'] as const;
 
+const NPM_PACKAGES: Partial<Record<(typeof ENGINES)[number], string>> = {
+  codex: '@openai/codex',
+  claude: '@anthropic-ai/claude-code',
+  opencode: 'opencode-ai',
+};
+
+async function fetchLatestNpmVersion(pkg: string): Promise<string | null> {
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { version?: string };
+    return typeof json.version === 'string' ? json.version : null;
+  } catch {
+    return null;
+  }
+}
+
+function isNewerVersion(installedRaw: string, latest: string): boolean {
+  const m = installedRaw.match(/(\d+)\.(\d+)\.(\d+)/);
+  const l = latest.match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!m || !l) return false;
+  for (let i = 1; i <= 3; i++) {
+    const a = Number(m[i]), b = Number(l[i]);
+    if (b > a) return true;
+    if (b < a) return false;
+  }
+  return false;
+}
+
 function versionOf(exe: string): string {
   // .cmd/.bat kabuk, .js/.mjs/.cjs dosyaları ise Node ile çalıştırılır
   const viaShell = /\.(cmd|bat)$/i.test(exe);
@@ -23,6 +54,11 @@ function versionOf(exe: string): string {
 
 export async function runDoctor(args: string[]): Promise<void> {
   const live = args.includes('--live');
+  const checkUpdates =
+    args.includes('--updates') ||
+    (!args.includes('--no-updates') &&
+      process.env.OBSERVATORY_OFFLINE !== '1' &&
+      process.env.NODE_ENV !== 'test');
   const rows: string[][] = [['Motor', 'Durum', 'Sürüm / not', 'Yol']];
   const found: string[] = [];
 
@@ -35,6 +71,21 @@ export async function runDoctor(args: string[]): Promise<void> {
     }
     found.push(name);
     rows.push([name, 'VAR', versionOf(exe), exe]);
+  }
+
+  if (checkUpdates) {
+    await Promise.all(
+      found.map(async (name) => {
+        const pkg = NPM_PACKAGES[name as (typeof ENGINES)[number]];
+        if (!pkg) return;
+        const latest = await fetchLatestNpmVersion(pkg);
+        if (!latest) return;
+        const row = rows.find((r) => r[0] === name)!;
+        row[2] = isNewerVersion(row[2], latest)
+          ? `${row[2]} | ⬆ yeni: ${latest} (npm i -g ${pkg}@latest)`
+          : `${row[2]} | ✓ güncel`;
+      })
+    );
   }
 
   if (live) {

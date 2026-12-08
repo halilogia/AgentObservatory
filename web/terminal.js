@@ -31,10 +31,13 @@
 
   function label(key, fallback) {
     try {
-      return (window.I18N && I18N.t && I18N.t(key)) || fallback;
-    } catch (e) {
-      return fallback;
-    }
+      var i18n = window.ObsI18n;
+      if (i18n && typeof i18n.t === 'function') {
+        var val = i18n.t(key);
+        if (val && val !== key) return val;
+      }
+    } catch (e) { /* yoksay */ }
+    return fallback;
   }
 
   function ensurePanel() {
@@ -163,12 +166,18 @@
       cols: term.cols,
       rows: term.rows
     }).then(function (info) {
+      if (state !== current) {
+        if (info && info.id) {
+          api('/api/terminal/kill', { termId: info.id }).catch(function () { /* oturum zaten kapanmış */ });
+        }
+        return info;
+      }
       current.info = info;
       panel.querySelector('.obs-term-meta').textContent = info.agent + ' · ' + info.cwd;
       connect(current);
       return info;
     }).catch(function (err) {
-      destroy(false);
+      if (state === current) destroy(false);
       throw err;
     });
   }

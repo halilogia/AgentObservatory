@@ -14,6 +14,6 @@ const child = spawn(process.execPath, args, {
   windowsHide: false
 });
 
-child.on('exit', (code) => {
-  process.exit(code || 0);
+child.on('exit', (code, signal) => {
+  process.exit(code !== null ? code : (signal ? 1 : 0));
 });

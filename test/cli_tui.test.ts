@@ -42,6 +42,14 @@ const pos = cursorPosition(withInput);
 assert.ok(pos.row >= 1 && pos.row <= 30, 'imleç satırı kare dışında: ' + pos.row);
 assert.strictEqual(pos.col, 3 + 7);
 
+// 4b) Yumuşak satır sarmada imleç sonraki görsel satıra iner
+const wrappedInput = base({ cols: 40, rows: 30, input: 'a'.repeat(45), cursor: 45 });
+const wrappedPos = cursorPosition(wrappedInput);
+const unwrappedInput = base({ cols: 40, rows: 30, input: 'a', cursor: 1 });
+const unwrappedPos = cursorPosition(unwrappedInput);
+assert.strictEqual(wrappedPos.row, unwrappedPos.row, 'tek satır yerine iki görsel satır beklenirdi');
+assert.strictEqual(wrappedPos.col, 3 + 9, 'ikinci görsel satırda sütun konumu yanlış: ' + wrappedPos.col);
+
 // 5) Palet son gövde satırlarına yazılır
 const withPalette = base({ input: '/m', cursor: 2, palette: ['/model', '/mcp'], paletteIndex: 1 });
 const frame3 = buildFrame(withPalette);

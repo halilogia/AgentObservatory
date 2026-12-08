@@ -76,4 +76,9 @@ ports.release('task_a');
 assert.strictEqual(ports.reserve('task_c'), p1, 'Bırakılan port yeniden kullanılmalı');
 assert.deepStrictEqual(ports.list().map((x) => x.taskId).sort(), ['task_b', 'task_c']);
 
+broker.setMaxSlots(Number.NaN);
+assert.strictEqual(broker.getMaxSlots(), 2, 'NaN setMaxSlots maxSlots değerini bozmamalı');
+const relNaN = await broker.acquireSlot();
+relNaN();
+
 console.log('✔ resource_broker.test.ts başarıyla geçti!');

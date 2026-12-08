@@ -240,7 +240,7 @@ export function cursorPosition(view: FrameView): { row: number; col: number } {
   const inputHeight = Math.min(4, Math.max(1, wrapText(view.input || '', cols - 4).length));
   const bodyHeight = Math.max(3, rows - 6 - inputHeight);
   const before = view.input.slice(0, view.cursor);
-  const lines = before.split('\n');
+  const lines = wrapText(before, cols - 4);
   const last = lines[lines.length - 1] || '';
   const lineIndex = Math.min(inputHeight - 1, lines.length - 1);
   // kare içinde ilk giriş satırının indeksi: 3 (başlık 2 + kural) + bodyHeight + 1 (kural)

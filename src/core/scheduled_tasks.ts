@@ -55,7 +55,9 @@ export function getScheduledTasks(): ScheduledTask[] {
 
 export function saveScheduledTasks(tasks: ScheduledTask[]): void {
   ensureStorage();
-  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks, null, 2), 'utf-8');
+  const tmp = `${TASKS_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(tasks, null, 2), 'utf-8');
+  fs.renameSync(tmp, TASKS_FILE);
 }
 
 /**
@@ -307,7 +309,8 @@ export async function executeScheduledTask(task: ScheduledTask): Promise<boolean
   }
 
   const finalStatus: TaskStatus = success ? 'COMPLETED' : 'FAILED';
-  const newRunCount = (task.runCount || 0) + 1;
+  const latest = getScheduledTasks().find((t) => t.id === task.id);
+  const newRunCount = ((latest?.runCount ?? task.runCount) || 0) + 1;
 
   if (task.scheduleType === 'weekly' || task.scheduleType === 'daily') {
     // Re-schedule next recurrence
@@ -354,22 +357,29 @@ export async function executeScheduledTask(task: ScheduledTask): Promise<boolean
 }
 
 let daemonTimer: NodeJS.Timeout | null = null;
+let isCheckingDueTasks = false;
 
 /**
  * Checks all pending tasks and executes any that are due or past-due
  */
 export async function checkAndRunDueTasks(): Promise<void> {
-  const tasks = getScheduledTasks();
-  const now = Date.now();
+  if (isCheckingDueTasks) return;
+  isCheckingDueTasks = true;
+  try {
+    const tasks = getScheduledTasks();
+    const now = Date.now();
 
-  for (const t of tasks) {
-    if (t.status === 'PENDING' && t.nextRunAt) {
-      const triggerTime = new Date(t.nextRunAt).getTime();
-      if (now >= triggerTime) {
-        console.log(`[DAEMON] Task due for execution: "${t.title}" (scheduled: ${t.nextRunAt}, now: ${new Date().toISOString()})`);
-        await executeScheduledTask(t);
+    for (const t of tasks) {
+      if (t.status === 'PENDING' && t.nextRunAt) {
+        const triggerTime = new Date(t.nextRunAt).getTime();
+        if (now >= triggerTime) {
+          console.log(`[DAEMON] Task due for execution: "${t.title}" (scheduled: ${t.nextRunAt}, now: ${new Date().toISOString()})`);
+          await executeScheduledTask(t);
+        }
       }
     }
+  } finally {
+    isCheckingDueTasks = false;
   }
 }
 
@@ -382,9 +392,10 @@ export function startSchedulerDaemon(): void {
   // Run immediate catch-up pass on startup
   checkAndRunDueTasks().catch(err => console.error('[DAEMON ERROR]', err));
 
-  daemonTimer = setInterval(async () => {
-    await checkAndRunDueTasks();
+  daemonTimer = setInterval(() => {
+    checkAndRunDueTasks().catch(err => console.error('[DAEMON ERROR]', err));
   }, 10000);
+  daemonTimer.unref?.();
 }
 
 export function stopSchedulerDaemon(): void {

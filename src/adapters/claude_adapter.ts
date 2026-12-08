@@ -87,16 +87,23 @@ export class ClaudeAdapter extends BaseAdapter {
       args.push('--model', opts.model);
     }
 
+    const exe = resolveBinary('claude');
+    const npmEntry = this.resolveNpmCmdEntry(exe, ['@anthropic-ai/claude-code', 'claude'], ['claude']);
+
     return {
-      exe: resolveBinary('claude'),
-      args,
+      exe: npmEntry ? process.execPath : exe,
+      args: npmEntry ? [npmEntry, ...args] : args,
       cwd: validatedCwd,
       env: Object.assign({}, process.env)
     };
   }
 
-  override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
+  override cleanupTask(taskId: string): void {
     this.taskCwdMap.delete(taskId);
+  }
+
+  override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
+    this.cleanupTask(taskId);
     super.handleExit(code, taskId, store, stderr);
   }
 

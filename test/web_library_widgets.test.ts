@@ -64,6 +64,14 @@ try {
   assert.strictEqual((await fetch(base + '/api/library/widget?id=yok')).status, 404);
   assert.strictEqual((await fetch(base + '/api/library/widget?id=' + encodeURIComponent('../../etc'))).status, 404);
 
+  // ham SVG dosyası sandbox CSP ile sunulmalı
+  const rawSvgPath = path.join(home, 'raw-xss.svg');
+  fs.writeFileSync(rawSvgPath, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8');
+  const rs = await fetch(base + '/api/library/file?path=' + encodeURIComponent(rawSvgPath));
+  assert.strictEqual(rs.status, 200);
+  assert.strictEqual(rs.headers.get('content-type'), 'image/svg+xml');
+  assert.ok((rs.headers.get('content-security-policy') || '').startsWith('sandbox'), 'ham SVG sandbox CSP ile sunulmalı');
+
   // arayüz: lightbox, kaynak sohbet düğmesi ve iframe izni
   const index = await fetch(base + '/');
   assert.ok((index.headers.get('content-security-policy') || '').includes("frame-src 'self'"));

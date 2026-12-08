@@ -132,6 +132,7 @@ export class FleetOrchestrator {
 
     this.validateDag(options.tasks);
 
+    const prevMaxSlots = this.resourceBroker.getMaxSlots();
     if (options.maxConcurrency) {
       this.resourceBroker.setMaxSlots(options.maxConcurrency);
     }
@@ -155,22 +156,31 @@ export class FleetOrchestrator {
       process.stderr.write(`[FleetOrchestrator] Başlangıç worktree mutabakatı uyarısı: ${preErr.message}\n`);
     }
 
-    // 1. Prepare Worktrees
     const activeWorktrees: Array<{ taskId: string; worktreePath: string; branch: string }> = [];
+    try {
+    // 1. Prepare Worktrees
     if (isolateWorktrees) {
-      for (const t of options.tasks) {
-        const branch = t.branchName || `fleet/${fleetId}/${t.id}`;
-        const wtResult = this.worktreeManager.createWorktree(repoPath, branch, undefined, baseSha);
-        const exec = executions.get(t.id)!;
-        exec.worktreePath = wtResult.worktreePath;
-        exec.branch = branch;
-        activeWorktrees.push({ taskId: t.id, worktreePath: wtResult.worktreePath, branch });
+      try {
+        for (const t of options.tasks) {
+          const branch = t.branchName || `fleet/${fleetId}/${t.id}`;
+          const wtResult = this.worktreeManager.createWorktree(repoPath, branch, undefined, baseSha);
+          const exec = executions.get(t.id)!;
+          exec.worktreePath = wtResult.worktreePath;
+          exec.branch = branch;
+          activeWorktrees.push({ taskId: t.id, worktreePath: wtResult.worktreePath, branch });
+        }
+      } catch (wtErr) {
+        for (const wt of activeWorktrees) {
+          try { this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true); } catch {}
+        }
+        throw wtErr;
       }
     }
 
-    // 2. DAG Execution Engine
+    // 2. Event-driven DAG Execution Engine (no wave barrier)
     const completedTasks = new Set<string>();
     const failedTasks = new Set<string>();
+    const inFlight = new Map<string, Promise<void>>();
 
     const runSingleTask = async (taskId: string): Promise<void> => {
       const exec = executions.get(taskId)!;
@@ -218,27 +228,24 @@ export class FleetOrchestrator {
       }
     };
 
-    // Execute DAG in topological levels
     while (completedTasks.size + failedTasks.size < options.tasks.length) {
-      const runnable: string[] = [];
       for (const t of options.tasks) {
         const exec = executions.get(t.id)!;
-        if (exec.status === 'pending') {
+        if (exec.status === 'pending' && !inFlight.has(t.id)) {
           const deps = t.dependsOn || [];
-          const allDepsFinished = deps.every((d) => completedTasks.has(d) || failedTasks.has(d));
-          if (allDepsFinished) {
-            runnable.push(t.id);
+          if (deps.every((d) => completedTasks.has(d) || failedTasks.has(d))) {
+            const p = runSingleTask(t.id).finally(() => { inFlight.delete(t.id); });
+            inFlight.set(t.id, p);
           }
         }
       }
 
-      if (runnable.length === 0) {
+      if (inFlight.size === 0) {
         // Deadlock guard
         break;
       }
 
-      // Execute ready tasks concurrently
-      await Promise.all(runnable.map((id) => runSingleTask(id)));
+      await Promise.race(inFlight.values());
     }
 
     const allSuccessful = options.tasks.every((t) => executions.get(t.id)?.status === 'completed');
@@ -251,6 +258,7 @@ export class FleetOrchestrator {
     let integrationBranch: string | undefined;
     let integrationVerified = false;
     let conflictFiles: string[] | undefined;
+    let integrationError: string | undefined;
 
     // 3. Reconciliation Arbiter (Single Integration Writer)
     if (options.autoIntegrate !== false && completedTasks.size > 0 && isolateWorktrees) {
@@ -268,59 +276,69 @@ export class FleetOrchestrator {
           baseSha
         );
 
-        let mergeFailed = false;
-        for (const t of options.tasks) {
-          const exec = executions.get(t.id)!;
-          if (exec.status === 'completed' && exec.branch) {
-            const mergeResult = this.worktreeManager.mergeBranch(
-              integrationWtResult.worktreePath,
-              exec.branch,
-              `fleet: integrate task ${t.id} (${t.agent})`
-            );
+        try {
+          let mergeFailed = false;
+          for (const t of options.tasks) {
+            const exec = executions.get(t.id)!;
+            if (exec.status === 'completed' && exec.branch) {
+              const mergeResult = this.worktreeManager.mergeBranch(
+                integrationWtResult.worktreePath,
+                exec.branch,
+                `fleet: integrate task ${t.id} (${t.agent})`
+              );
 
-            if (!mergeResult.success) {
-              mergeFailed = true;
-              conflictFiles = mergeResult.conflictFiles || [];
-              this.worktreeManager.abortMerge(integrationWtResult.worktreePath);
-              break;
+              if (!mergeResult.success) {
+                mergeFailed = true;
+                conflictFiles = mergeResult.conflictFiles || [];
+                integrationError = mergeResult.error || 'Merge çakışması oluştu';
+                this.worktreeManager.abortMerge(integrationWtResult.worktreePath);
+                break;
+              }
             }
           }
-        }
 
-        if (!mergeFailed) {
-          // If verification command is specified, run it inside the integration worktree
-          if (options.integrationVerificationCommand) {
-            try {
-              execFileSync(process.platform === 'win32' ? 'cmd.exe' : 'sh', [
-                process.platform === 'win32' ? '/c' : '-c',
-                options.integrationVerificationCommand
-              ], {
-                cwd: integrationWtResult.worktreePath,
-                stdio: ['ignore', 'pipe', 'pipe'],
-                timeout: 120000,
-                windowsHide: true
-              });
+          if (!mergeFailed) {
+            // If verification command is specified, run it inside the integration worktree
+            if (options.integrationVerificationCommand) {
+              try {
+                execFileSync(process.platform === 'win32' ? 'cmd.exe' : 'sh', [
+                  process.platform === 'win32' ? '/c' : '-c',
+                  options.integrationVerificationCommand
+                ], {
+                  cwd: integrationWtResult.worktreePath,
+                  stdio: ['ignore', 'pipe', 'pipe'],
+                  timeout: 120000,
+                  windowsHide: true
+                });
+                integrationVerified = true;
+              } catch (verErr: any) {
+                integrationVerified = false;
+                integrationError = `Entegrasyon doğrulama komutu başarısız: ${verErr.message}`;
+                process.stderr.write(`[FleetOrchestrator] ${integrationError}\n`);
+              }
+            } else {
               integrationVerified = true;
-            } catch (verErr: any) {
-              integrationVerified = false;
-              process.stderr.write(`[FleetOrchestrator] Entegrasyon doğrulama komutu başarısız: ${verErr.message}\n`);
             }
-          } else {
-            integrationVerified = true;
           }
-        }
 
-        // Clean up temporary integration worktree (branch remains)
-        this.worktreeManager.removeWorktree(repoPath, integrationWtResult.worktreePath, true);
+          if (mergeFailed || !integrationVerified) {
+            if (fleetStatus === 'completed') fleetStatus = 'partial';
+          }
+        } finally {
+          // Clean up temporary integration worktree (branch remains)
+          try {
+            this.worktreeManager.removeWorktree(repoPath, integrationWtResult.worktreePath, true);
+          } catch {}
+        }
       });
     }
 
     // 4. Cleanup task worktrees if requested and successful
-    if (options.cleanupWorktreesOnSuccess !== false && allSuccessful && isolateWorktrees) {
+    if (options.cleanupWorktreesOnSuccess !== false && allSuccessful && fleetStatus === 'completed' && isolateWorktrees) {
       for (const wt of activeWorktrees) {
         this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true);
       }
-    } else if (!allSuccessful && isolateWorktrees && activeWorktrees.length > 0) {
+    } else if ((!allSuccessful || fleetStatus !== 'completed') && isolateWorktrees && activeWorktrees.length > 0) {
       process.stderr.write(
         `[FleetOrchestrator] Bazı görevler tamamlanamadı. ${activeWorktrees.length} izole worktree inceleme için bırakıldı. 'observatory fix' komutu ile öksüz worktree'leri otomatik kurtarabilirsiniz.\n`
       );
@@ -334,8 +352,14 @@ export class FleetOrchestrator {
       integrationVerified,
       tasks: executions,
       conflictFiles,
+      ...(integrationError ? { error: integrationError } : {}),
       durationMs: Date.now() - startTime
     };
+    } finally {
+      if (options.maxConcurrency) {
+        this.resourceBroker.setMaxSlots(prevMaxSlots);
+      }
+    }
   }
 }
 

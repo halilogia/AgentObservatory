@@ -5,6 +5,15 @@ import type { AgentCapability, AgentDescriptor } from '../core/mission_types.ts'
 import { createEvent } from '../core/types.ts';
 import { resolveBinary, validateCwd } from '../core/paths.ts';
 
+export function normalizeOpenCodeUsage(raw: Record<string, any> = {}): Record<string, number> {
+  return {
+    inputTokens: Number(raw.inputTokens ?? raw.input_tokens ?? raw.input ?? 0),
+    cachedTokens: Number(raw.cachedTokens ?? raw.cache_read_tokens ?? raw.cache?.read ?? 0),
+    outputTokens: Number(raw.outputTokens ?? raw.output_tokens ?? raw.output ?? 0),
+    reasoningTokens: Number(raw.reasoningTokens ?? raw.reasoning_tokens ?? raw.reasoning ?? 0)
+  };
+}
+
 export class OpenCodeAdapter extends BaseAdapter {
   constructor() {
     super('opencode');
@@ -83,9 +92,12 @@ export class OpenCodeAdapter extends BaseAdapter {
       env.GOOGLE_GENERATIVE_AI_API_KEY = process.env.GEMINI_API_KEY;
     }
 
+    const exe = resolveBinary('opencode');
+    const npmEntry = this.resolveNpmCmdEntry(exe, ['opencode-ai', '@opencode/cli', 'opencode'], ['opencode']);
+
     return {
-      exe: resolveBinary('opencode'),
-      args,
+      exe: npmEntry ? process.execPath : exe,
+      args: npmEntry ? [npmEntry, ...args] : args,
       cwd: validatedCwd,
       env
     };
@@ -118,7 +130,7 @@ export class OpenCodeAdapter extends BaseAdapter {
       return; // gerçek `--format json` akışında yalnızca adım işareti
     }
     if (parsed.type === 'step_finish' && parsed.part && parsed.part.tokens) {
-      store.recordEvent(createEvent({ taskId, sessionId, agent: 'opencode', tier: 1, type: 'usage.updated', data: { usage: parsed.part.tokens } }));
+      store.recordEvent(createEvent({ taskId, sessionId, agent: 'opencode', tier: 1, type: 'usage.updated', data: { usage: normalizeOpenCodeUsage(parsed.part.tokens) } }));
       return;
     }
     if (parsed.type === 'message' || parsed.type === 'text' || parsed.content) {
@@ -179,7 +191,7 @@ export class OpenCodeAdapter extends BaseAdapter {
         tier: 1,
         type: 'usage.updated',
         data: {
-          usage: parsed.usage || parsed.tokens
+          usage: normalizeOpenCodeUsage(parsed.usage || parsed.tokens)
         }
       }));
     } else {

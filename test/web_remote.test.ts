@@ -92,11 +92,14 @@ try {
   assert.ok(rd.status === 200 || rd.json.code === 'not_installed', 'telefondan okuma kipinde görev kabul edilir: ' + rd.body);
   const w = await run('write');
   assert.strictEqual(w.status, 403); assert.strictEqual(w.json.code, 'remote_write_forbidden', 'yazma varsayılan kapalı');
-  for (const endpoint of ['/api/ui/action', '/api/ui/continue', '/api/ui/delete']) {
+  for (const endpoint of ['/api/ui/action', '/api/ui/continue', '/api/ui/delete', '/api/scheduled/create', '/api/scheduled/trigger', '/api/autonomous/start', '/api/autonomous/add']) {
     const denied = await call('POST', endpoint, { ...me, body: {} });
     assert.strictEqual(denied.status, 403, endpoint + ' salt okunur cihazdan reddedilmeli');
     assert.strictEqual(denied.json.code, 'read_only');
   }
+  const googleDenied = await call('POST', '/api/accounts/google/add', { ...me, body: { email: 'x@example.com' } });
+  assert.strictEqual(googleDenied.status, 403);
+  assert.strictEqual(googleDenied.json.code, 'local_only');
 
   // 6. yazma izni yerel sayfadan cihaz başına açılır; iptal çerezi öldürür
   const dev = (await call('GET', '/api/remote')).json.devices;

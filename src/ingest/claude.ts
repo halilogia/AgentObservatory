@@ -17,7 +17,11 @@ export class ClaudeLineParser implements LineParser {
   /** Task/Agent aracı çağrısı kimliği -> o çağrıyı yapan ana görevin kimliği (alt ajan dosyaları bununla ebeveynine bağlanır) */
   private readonly toolTurns: Map<string, string>;
 
-  constructor(isManaged: ManagedCheck = () => false, toolTurns: Map<string, string> = new Map()) { this.isManaged = isManaged; this.toolTurns = toolTurns; }
+  constructor(isManaged: ManagedCheck = () => false, toolTurns: Map<string, string> = new Map(), initialTurn = 0) {
+    this.isManaged = isManaged;
+    this.toolTurns = toolTurns;
+    this.turn = initialTurn;
+  }
 
   private taskId(): string { return `ext_claude_${shortId(this.sessionId)}_${this.turn}`; }
 
@@ -65,8 +69,21 @@ export class ClaudeLineParser implements LineParser {
       }
       if (m.usage && m.id && m.id !== this.lastMsgId) {
         this.lastMsgId = m.id;
+        const inTok = m.usage.input_tokens ?? 0;
+        const outTok = m.usage.output_tokens ?? 0;
+        const cacheTok = m.usage.cache_read_input_tokens ?? 0;
         // model adı yalnızca asistan satırlarında bulunur; depo boş modeli ilk gelen olayla doldurur (sqlite_store: existing.model || event.data.model)
-        out.push(this.ev('usage.updated', { usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0 }, ...(m.model ? { model: String(m.model) } : {}) }, ts, `${key}:usage`));
+        out.push(this.ev('usage.updated', {
+          usage: {
+            inputTokens: inTok,
+            cachedTokens: cacheTok,
+            outputTokens: outTok,
+            reasoningTokens: 0,
+            input_tokens: inTok,
+            output_tokens: outTok
+          },
+          ...(m.model ? { model: String(m.model) } : {})
+        }, ts, `${key}:usage`));
       }
       if (m.stop_reason === 'end_turn') {
         out.push(this.ev('task.completed', { exitCode: 0 }, ts, `${key}:end`));
@@ -131,7 +148,20 @@ export class ClaudeSubagentParser implements LineParser {
       }
       if (m.usage && m.id && m.id !== this.lastMsgId) {
         this.lastMsgId = m.id;
-        out.push(this.ev(sid, 'usage.updated', { usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0 }, ...(m.model ? { model: String(m.model) } : {}) }, ts, `${key}:usage`));
+        const inTok = m.usage.input_tokens ?? 0;
+        const outTok = m.usage.output_tokens ?? 0;
+        const cacheTok = m.usage.cache_read_input_tokens ?? 0;
+        out.push(this.ev(sid, 'usage.updated', {
+          usage: {
+            inputTokens: inTok,
+            cachedTokens: cacheTok,
+            outputTokens: outTok,
+            reasoningTokens: 0,
+            input_tokens: inTok,
+            output_tokens: outTok
+          },
+          ...(m.model ? { model: String(m.model) } : {})
+        }, ts, `${key}:usage`));
       }
       if (m.stop_reason === 'end_turn') {
         out.push(this.ev(sid, 'task.completed', { exitCode: 0 }, ts, `${key}:end`));

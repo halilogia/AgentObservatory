@@ -40,6 +40,28 @@ export function launchTuiWindow(): void {
   const tuiPath = resolveCliPath();
   const dir = path.resolve(path.dirname(tuiPath), '..');
 
+  const spawnFallback = () => {
+    if (fs.existsSync(LAUNCH_GUI_PS1)) {
+      const psProc = spawn('powershell.exe', [
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', LAUNCH_GUI_PS1,
+        '-ExePath', 'C:\\Windows\\System32\\cmd.exe',
+        '-Arguments', `/k node --experimental-strip-types "${tuiPath}" ${VIEW_ARGS}`
+      ], { stdio: 'ignore', windowsHide: false, detached: true });
+      psProc.on('error', () => {
+        const cmdProc = spawn('cmd.exe', ['/c', 'start', 'node', '--experimental-strip-types', tuiPath, ...VIEW_ARGS.split(' ')], { stdio: 'ignore', windowsHide: false, detached: true });
+        cmdProc.on('error', () => undefined);
+        cmdProc.unref();
+      });
+      psProc.unref();
+    } else {
+      const cmdProc = spawn('cmd.exe', ['/c', 'start', 'node', '--experimental-strip-types', tuiPath, ...VIEW_ARGS.split(' ')], { stdio: 'ignore', windowsHide: false, detached: true });
+      cmdProc.on('error', () => undefined);
+      cmdProc.unref();
+    }
+  };
+
   // Modern Windows Terminal: Tam TTY, interaktif klavye (Esc/Enter) ve 24-bit TrueColor desteği sağlar
   try {
     const wtProc = spawn('wt.exe', [
@@ -47,23 +69,19 @@ export function launchTuiWindow(): void {
       '-d', dir,
       'node', '--experimental-strip-types', tuiPath, ...VIEW_ARGS.split(' ')
     ], { stdio: 'ignore', windowsHide: false, detached: true });
+    wtProc.on('error', (err) => {
+      if (process.env.DEBUG) {
+        console.warn('[tui_launcher] Windows Terminal başlatılamadı, fallback deneniyor:', err);
+      }
+      spawnFallback();
+    });
     wtProc.unref();
     return;
   } catch (err: unknown) {
     if (process.env.DEBUG) {
       console.warn('[tui_launcher] Windows Terminal başlatılamadı, fallback deneniyor:', err);
     }
-  }
-
-  if (fs.existsSync(LAUNCH_GUI_PS1)) {
-    spawn('pwsh', [
-      '-ExecutionPolicy', 'Bypass',
-      '-File', LAUNCH_GUI_PS1,
-      '-ExePath', 'C:\\Windows\\System32\\cmd.exe',
-      '-Arguments', `/k node --experimental-strip-types "${tuiPath}" ${VIEW_ARGS}`
-    ], { stdio: 'ignore', windowsHide: false });
-  } else {
-    spawn('cmd.exe', ['/c', 'start', 'node', '--experimental-strip-types', tuiPath, ...VIEW_ARGS.split(' ')], { stdio: 'ignore', windowsHide: false });
+    spawnFallback();
   }
 }
 
@@ -110,14 +128,14 @@ export function launchInteractiveDesktopConsole(options: {
   const launchScript = getLaunchGuiScript();
   const rawCwd = options.cwd || process.env.USERPROFILE || os.homedir();
   const cwd = toShortPath(rawCwd);
-  const title = options.title || 'Agent Session';
+  const title = (options.title || 'Agent Session').replace(/[\r\n&|<>^%"]/g, ' ').trim() || 'Agent Session';
 
   if (launchScript && process.platform === 'win32') {
     const tempLauncher = path.join(os.tmpdir(), `launch_session_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.cmd`);
-    const cmdContent = `@echo off\r\nchcp 65001 >nul\r\ntitle ${title}\r\ncd /d "${cwd}"\r\necho ========================================================\r\necho  Agent Observatory - Canli Oturum Devam Baglantisi\r\necho  Dizin: ${cwd}\r\necho  Komut: ${options.command}\r\necho ========================================================\r\necho.\r\n${options.command}\r\ncmd /k\r\n`;
+    const cmdContent = `@echo off\r\nchcp 65001 >nul\r\ntitle ${title}\r\ncd /d "${cwd}"\r\necho ========================================================\r\necho  Agent Observatory - Canli Oturum Devam Baglantisi\r\necho  Dizin: ${cwd}\r\necho  Komut: ${options.command}\r\necho ========================================================\r\necho.\r\n${options.command}\r\ncmd /k\r\ndel "%~f0" >nul 2>&1\r\n`;
     fs.writeFileSync(tempLauncher, cmdContent, 'utf8');
 
-    spawn('powershell.exe', [
+    const psProc = spawn('powershell.exe', [
       '-NoProfile',
       '-ExecutionPolicy', 'Bypass',
       '-File', launchScript,
@@ -125,17 +143,23 @@ export function launchInteractiveDesktopConsole(options: {
       '-Arguments', `/c "${tempLauncher}"`,
       '-WorkingDirectory', cwd,
       '-WindowTitleMatch', title
-    ], { stdio: 'ignore', windowsHide: false, detached: true }).unref();
+    ], { stdio: 'ignore', windowsHide: false, detached: true });
+    psProc.on('error', () => {
+      try { fs.unlinkSync(tempLauncher); } catch {}
+    });
+    psProc.unref();
 
     return true;
   }
 
   // Fallback: doğrudan spawn
-  spawn('cmd.exe', ['/c', 'start', title, 'cmd.exe', '/k', `cd /d "${cwd}" && ${options.command}`], {
+  const fallbackProc = spawn('cmd.exe', ['/c', 'start', title, 'cmd.exe', '/k', `cd /d "${cwd}" && ${options.command}`], {
     cwd,
     stdio: 'ignore',
     windowsHide: false,
     detached: true
-  }).unref();
+  });
+  fallbackProc.on('error', () => undefined);
+  fallbackProc.unref();
   return true;
 }

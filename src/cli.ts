@@ -49,7 +49,11 @@ async function main(): Promise<void> {
       const i = rest.indexOf(flag);
       if (i < 0) return undefined;
       const value = rest[i + 1];
-      rest.splice(i, value && !value.startsWith('--') ? 2 : 1);
+      if (!value || value.startsWith('--')) {
+        rest.splice(i, 1);
+        return undefined;
+      }
+      rest.splice(i, 2);
       return value;
     };
     const cwdFlag = take('--cwd');
@@ -62,7 +66,7 @@ async function main(): Promise<void> {
     const prompt = rest.join(' ').trim();
 
     if (!agent || !prompt) {
-      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy|opencode|freebuff|commandcode|cline> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>"'));
+      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy|opencode|freebuff|commandcode|cline|lmstudio|copilot> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>"'));
       process.exit(1);
     }
 
@@ -176,6 +180,10 @@ async function main(): Promise<void> {
     const { startServer } = await import('./commands/serve.ts');
     const pIdx = args.indexOf('--port');
     const port = pIdx >= 0 ? Number(args[pIdx + 1]) : Number(process.env.OBSERVATORY_PORT) || 8787;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      console.error(paint('red', 'Kullanım: observatory serve [--port <1-65535>]'));
+      process.exit(1);
+    }
     startServer({ port });
     console.log(paint('gray', `Observatory API: http://127.0.0.1:${port}  (/health, /tasks, /events, /stream)`));
   } else if (command === 'accounts' || command === 'account') {
@@ -213,6 +221,9 @@ async function main(): Promise<void> {
     } else if (sub === 'remove') {
       globalAccountPool.removeAccount(agentArg, nameArg);
       console.log(paint('green', `✔ "${nameArg}" hesabı havuzdan kaldırıldı.`));
+    } else {
+      console.error(paint('red', 'Kullanım: observatory accounts <list|save|switch|clear|remove> <agy|claude> <hesap_adı> [etiket]'));
+      process.exit(1);
     }
     process.exit(0);
   } else if (command === 'daemon' || command === 'scheduler') {
@@ -311,8 +322,10 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts run <agent> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>" - Ajanı çalıştırır (lease + izolasyon dahil)');
     console.log('  node --experimental-strip-types src/cli.ts fix [--dry-run] [--root <yol>] - Öksüz worktree\'leri tespit eder, kodları kurtarır ve temizler (alias: reconcile)');
     console.log('  node --experimental-strip-types src/cli.ts watch                   - Canlı olay akışını izler');
+    console.log('  node --experimental-strip-types src/cli.ts tree                    - Ağaç görünümünde görevleri izler');
     console.log('  node --experimental-strip-types src/cli.ts sessions                - Son oturumları listeler, seçileni inceler');
     console.log('  node --experimental-strip-types src/cli.ts inspect <taskId>        - Tek bir görevin tüm olaylarını gösterir');
+    console.log('  node --experimental-strip-types src/cli.ts wait <taskId> [sn]      - Görevin tamamlanmasını bekler');
     console.log('  node --experimental-strip-types src/cli.ts mcp                     - Antigravity MCP sunucu modu');
     console.log('  node --experimental-strip-types src/cli.ts web [--port 8788]       - Sohbet arayüzü (model seçici: Claude Code, Codex, OpenCode, agy)');
     console.log('  node --experimental-strip-types src/cli.ts ingest [--follow] [--sources claude,codex,opencode,agy,commandcode,cline] [--backfill] - Elle başlatılan oturumları (Tier 3) olay deposuna ekler');
@@ -320,6 +333,7 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts chat <taskId|latest> [--follow] [--skin X] - Oturum dökümünü ajanın CLI görünümünde gösterir (salt okunur)');
     console.log('  node --experimental-strip-types src/cli.ts doctor [--live]        - Kurulu ajanları ve (--live) gerçek yanıtı denetler');
     console.log('  node --experimental-strip-types src/cli.ts serve [--port 8787]     - Olayları HTTP + SSE ile yayınlar');
+    console.log('  node --experimental-strip-types src/cli.ts daemon                  - Zamanlanmış görev arka plan zamanlayıcısını başlatır (alias: scheduler)');
     console.log('  node --experimental-strip-types src/cli.ts accounts <list|save|switch|clear|remove> [agy|claude] [ad] - Çoklu hesap havuzu ve kota failover yönetimi');
     console.log('  node --experimental-strip-types src/cli.ts lease-gate [--status|--install] [--repo <yol>] - Commit/push anında repo lease kapısı (ham ajan çakışmalarını da kapsar)');
   }

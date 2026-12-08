@@ -63,4 +63,82 @@ try {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* Windows: dosya tanıtıcısı geç kapanabilir */ }
 }
 
+// --- web/terminal.js istemci yarışı ve i18n sınaması ---
+{
+  const makeNode = () => ({
+    id: '', className: '', textContent: '', hidden: false, onclick: null as any,
+    classList: { add: () => {}, remove: () => {} },
+    children: [] as any[],
+    appendChild(c: any) { this.children.push(c); },
+    replaceChildren() { this.children = []; },
+    querySelector(sel: string) {
+      if (!this._q) this._q = {
+        '.obs-term-body': makeNode(),
+        '.obs-term-title': makeNode(),
+        '.obs-term-meta': makeNode(),
+        '[data-act="kill"]': makeNode(),
+        '[data-act="close"]': makeNode()
+      } as Record<string, any>;
+      return this._q[sel] || null;
+    },
+    _q: null as any,
+    set innerHTML(_v: string) {}
+  });
+  const panel = makeNode();
+  const killed: string[] = [];
+  const openResolvers: Array<(v: any) => void> = [];
+  const wsUrls: string[] = [];
+  const origWin = (globalThis as any).window;
+  const origDoc = (globalThis as any).document;
+  const origLoc = (globalThis as any).location;
+  const origFetch = globalThis.fetch;
+  const origWs = (globalThis as any).WebSocket;
+  try {
+    (globalThis as any).document = {
+      querySelector: () => ({ content: 'tok' }),
+      getElementById: (id: string) => (id === 'obsTerm' ? panel : null),
+      createElement: () => makeNode(),
+      body: { appendChild: () => {} }
+    };
+    (globalThis as any).location = { protocol: 'http:', host: '127.0.0.1:8788' };
+    (globalThis as any).WebSocket = class { constructor(url: string) { wsUrls.push(url); } };
+    (globalThis as any).window = {
+      ObsI18n: { t: (k: string) => (k === 'term.kill' ? 'stop' : k) },
+      Terminal: class { cols = 80; rows = 24; loadAddon() {} open() {} onData() {} dispose() {} },
+      FitAddon: { FitAddon: class { fit() {} } }
+    };
+    globalThis.fetch = (async (url: string, init: any) => {
+      if (url === '/api/terminal/open') {
+        return await new Promise((r) => openResolvers.push((data) => r({ ok: true, json: async () => data })));
+      }
+      if (url === '/api/terminal/kill') {
+        killed.push(JSON.parse(init.body).termId);
+        return { ok: true, json: async () => ({ ok: true }) } as any;
+      }
+      return { ok: true, json: async () => ({}) } as any;
+    }) as any;
+
+    const vm = await import('node:vm');
+    vm.runInThisContext(fs.readFileSync(path.resolve('web/terminal.js'), 'utf8'));
+    const ObsTerminal = (globalThis as any).window.ObsTerminal;
+    const p1 = ObsTerminal.open({ agent: 'codex', sessionId: 's1' });
+    const p2 = ObsTerminal.open({ agent: 'codex', sessionId: 's2' });
+    assert.strictEqual(openResolvers.length, 2);
+    openResolvers[0]({ id: 'pty-1', agent: 'codex', cwd: '/tmp' });
+    openResolvers[1]({ id: 'pty-2', agent: 'codex', cwd: '/tmp' });
+    await Promise.all([p1, p2]);
+
+    assert.strictEqual(panel.querySelector('[data-act="kill"]').textContent, 'stop', 'ObsI18n term.kill kullanılmalı');
+    assert.deepStrictEqual(killed, ['pty-1'], 'yarışan ilk PTY kapatılmalı');
+    assert.strictEqual(wsUrls.length, 1, 'yalnızca güncel oturum WebSocket bağlamalı');
+    assert.ok(wsUrls[0].includes('pty-2'));
+  } finally {
+    (globalThis as any).window = origWin;
+    (globalThis as any).document = origDoc;
+    (globalThis as any).location = origLoc;
+    globalThis.fetch = origFetch;
+    (globalThis as any).WebSocket = origWs;
+  }
+}
+
 console.log('web_terminal: ok');

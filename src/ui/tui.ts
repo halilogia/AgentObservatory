@@ -146,32 +146,42 @@ export class TerminalUI {
       if (key === '\u0003' || key === 'q' || key === 'Q') {
         this.stop();
         process.exit(0);
-      } else if (mode !== 'live' && handlePickerKey(key) === 'handled') {
-        // seçici/inceleme tuşu işlendi
-      } else if (mode in SUBVIEW_HANDLERS) {
-        if (SUBVIEW_HANDLERS[mode](key) === 'live') {
-          this.returnToLive(true);
+      } else if (mode === 'picker' || mode === 'inspect') {
+        const res = handlePickerKey(key);
+        if (res === 'live') this.returnToLive();
+        else if (res === null && (key === 'w' || key === 'W')) {
+          openWebPanel(8788, (msg) => console.log(paint('cyan', `🌐 ${msg}`)));
         }
-      } else if (key === 'a' || key === 'A') {
-        showAutoView();
-      } else if (key === 'p' || key === 'P') {
-        showScheduleView();
-      } else if (key === 'k' || key === 'K') {
-        showQuotaView();
-      } else if (key === 't' || key === 'T') {
-        this.openTreeView();
-      } else if (key === 's' || key === 'S') {
-        showSessionPicker();
-      } else if (key === 'o' || key === 'O') {
-        openOfficeTui((msg) => console.log(paint('green', `🏢 ${msg}`))); // harici pencere yok; yalnızca yönlendirme mesajı
-      } else if (key === 'w' || key === 'W') {
-        openWebPanel(8788, (msg) => console.log(paint('cyan', `🌐 ${msg}`)));
-      } else if (key === 'c' || key === 'C' || key === '\u001b') {
-        // Canlı akışa dön: seçici/inceleme modundan çık, ekranı temizle.
-        this.returnToLive();
-      } else if (key === 'h' || key === 'H') {
-        setViewMode('live');
-        this.loadHistory();
+      } else if (mode in SUBVIEW_HANDLERS) {
+        const res = SUBVIEW_HANDLERS[mode](key);
+        if (res === 'live') this.returnToLive(true);
+        else if (res === null && (key === 'w' || key === 'W')) {
+          openWebPanel(8788, (msg) => console.log(paint('cyan', `🌐 ${msg}`)));
+        } else if (res === null && (key === 'o' || key === 'O')) {
+          openOfficeTui((msg) => console.log(paint('green', `🏢 ${msg}`)));
+        }
+      } else if (mode === 'live') {
+        if (key === 'a' || key === 'A') {
+          showAutoView();
+        } else if (key === 'p' || key === 'P') {
+          showScheduleView();
+        } else if (key === 'k' || key === 'K') {
+          showQuotaView();
+        } else if (key === 't' || key === 'T') {
+          this.openTreeView();
+        } else if (key === 's' || key === 'S') {
+          showSessionPicker();
+        } else if (key === 'o' || key === 'O') {
+          openOfficeTui((msg) => console.log(paint('green', `🏢 ${msg}`))); // harici pencere yok; yalnızca yönlendirme mesajı
+        } else if (key === 'w' || key === 'W') {
+          openWebPanel(8788, (msg) => console.log(paint('cyan', `🌐 ${msg}`)));
+        } else if (key === 'c' || key === 'C' || key === '\u001b') {
+          // Canlı akışa dön: seçici/inceleme modundan çık, ekranı temizle.
+          this.returnToLive();
+        } else if (key === 'h' || key === 'H') {
+          setViewMode('live');
+          this.loadHistory();
+        }
       }
     };
     stdin.on('data', this.keyListener);

@@ -168,11 +168,11 @@ export class ClineSessionSource {
       }
 
       if (msg.role === 'assistant') {
-        for (const block of content) {
+        for (const [i, block] of content.entries()) {
           if (block?.type === 'text' && block.text) {
             out.push({
               taskId: state.taskId, sessionId, agent: 'cline', type: 'message.delta',
-              data: { text: String(block.text) }, ts, seed: 'text:' + id + ':' + shortId(String(block.text).slice(0, 40))
+              data: { text: String(block.text) }, ts, seed: 'text:' + id + ':' + i + ':' + shortId(String(block.text).slice(0, 40))
             });
           } else if (block?.type === 'tool_use') {
             out.push({

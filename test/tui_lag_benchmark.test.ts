@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { DatabaseSync } from 'node:sqlite';
 import { startIngest } from '../src/ingest/index.ts';
 import { renderTree } from '../src/ui/tree.ts';
 import { extractAntigravityModel, AntigravityLineParser } from '../src/ingest/antigravity.ts';
-import { globalSqlite } from '../src/core/sqlite_store.ts';
+import { globalSqlite, SqliteStore } from '../src/core/sqlite_store.ts';
 
 console.log('🧪 TUI Lag & Model Detection Benchmark Testi Başlatılıyor...\n');
 
@@ -64,34 +66,74 @@ console.log('🧪 TUI Lag & Model Detection Benchmark Testi Başlatılıyor...\n
 // 3. Canlı Ingest ve Event Loop Gecikme (Takılma/Stutter) Benchmark'ı
 {
   console.log('\n3. Canlı Ingest Event Loop Gecikmesi (Stutter Benchmark) Ölçülüyor...');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-bench-'));
+  const claudeDir = path.join(tmpRoot, 'claude');
+  const codexDir = path.join(tmpRoot, 'codex');
+  const antigravityDir = path.join(tmpRoot, 'agy');
+  const projDir = path.join(claudeDir, 'bench-project');
+  fs.mkdirSync(projDir, { recursive: true });
+  fs.mkdirSync(codexDir, { recursive: true });
+  fs.mkdirSync(antigravityDir, { recursive: true });
+
+  const nowIso = new Date().toISOString();
+  const lines: string[] = [];
+  for (let i = 0; i < 200; i++) {
+    lines.push(JSON.stringify({
+      type: 'user',
+      timestamp: nowIso,
+      sessionId: 'bench-session-1',
+      cwd: tmpRoot,
+      message: { role: 'user', content: `Benchmark prompt ${i}` },
+    }));
+    lines.push(JSON.stringify({
+      type: 'assistant',
+      timestamp: nowIso,
+      sessionId: 'bench-session-1',
+      message: { role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'text', text: `Benchmark reply ${i}` }] },
+    }));
+  }
+  fs.writeFileSync(path.join(projDir, 'bench-session-1.jsonl'), lines.join('\n') + '\n', 'utf8');
+
+  const store = new SqliteStore(':memory:');
   const loopDelay = monitorEventLoopDelay({ resolution: 20 });
   loopDelay.enable();
 
   const t0 = performance.now();
   const ingest = startIngest({
-    sources: ['claude', 'codex', 'opencode', 'agy'],
+    sources: ['claude', 'codex', 'agy'],
     activeMinutes: 60,
     backfill: true,
-    follow: false
+    follow: false,
+    store,
+    claudeDir,
+    codexDir,
+    antigravityDir,
+    isManaged: () => false,
   });
 
-  const count = ingest.tick();
-  const dur = performance.now() - t0;
-  loopDelay.disable();
+  try {
+    const count = ingest.tick();
+    const dur = performance.now() - t0;
+    loopDelay.disable();
 
-  const maxDelayMs = loopDelay.max / 1e6;
-  const meanDelayMs = loopDelay.mean / 1e6;
-  const p99DelayMs = loopDelay.percentile(99) / 1e6;
+    const maxDelayMs = loopDelay.max / 1e6;
+    const meanDelayMs = loopDelay.mean / 1e6;
+    const p99DelayMs = loopDelay.percentile(99) / 1e6;
 
-  console.log(`   - İşlenen olay sayısı: ${count}`);
-  console.log(`   - Ingest tick süresi: ${dur.toFixed(2)} ms`);
-  console.log(`   - Max Event Loop Lag: ${maxDelayMs.toFixed(2)} ms`);
-  console.log(`   - Mean Event Loop Lag: ${meanDelayMs.toFixed(2)} ms`);
-  console.log(`   - p99 Event Loop Lag: ${p99DelayMs.toFixed(2)} ms`);
+    console.log(`   - İşlenen olay sayısı: ${count}`);
+    console.log(`   - Ingest tick süresi: ${dur.toFixed(2)} ms`);
+    console.log(`   - Max Event Loop Lag: ${maxDelayMs.toFixed(2)} ms`);
+    console.log(`   - Mean Event Loop Lag: ${meanDelayMs.toFixed(2)} ms`);
+    console.log(`   - p99 Event Loop Lag: ${p99DelayMs.toFixed(2)} ms`);
 
-  // Max event loop lag ve ingest süresi optimizasyon sonrası akıcı seviyede kalmalı (10k+ olay için 5000ms eşiği)
-  assert.ok(dur < 5000, `Ingest tick süresi 5000ms altında olmalı (ölçülen: ${dur.toFixed(2)}ms)`);
-  console.log('✔ Event loop gecikme ve takılma eşikleri başarıyla doğrulandı!');
+    assert.ok(count >= 200, `En az 200 sentetik olay işlenmeli (ölçülen: ${count})`);
+    assert.ok(dur < 5000, `Ingest tick süresi 5000ms altında olmalı (ölçülen: ${dur.toFixed(2)}ms)`);
+    console.log('✔ Event loop gecikme ve takılma eşikleri başarıyla doğrulandı!');
+  } finally {
+    ingest.stop();
+    store.close();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 }
 
 console.log('\n🎉 TÜM BENCHMARK VE MODEL DOĞRULAMA TESTLERİ BAŞARIYLA TAMAMLANDI!');

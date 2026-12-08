@@ -93,7 +93,7 @@ export class SqliteMissionsStore {
       workspacePath: row.workspace_path || undefined,
       outputArtifacts: JSON.parse(row.output_artifacts_json || '[]'),
       retryCount: row.retry_count || 0,
-      maxRetries: row.max_retries || 3,
+      maxRetries: row.max_retries ?? 3,
       createdAt: row.created_at,
       startedAt: row.started_at || undefined,
       completedAt: row.completed_at || undefined,
@@ -104,6 +104,7 @@ export class SqliteMissionsStore {
   updateMissionTaskStatus(id: string, status: TaskStatus, updates: Partial<TaskNode> = {}): void {
     const existing = this.getMissionTask(id);
     if (!existing) return;
+    const hasErrorUpdate = Object.prototype.hasOwnProperty.call(updates, 'error');
     const stmt = this.ctx.prep(`
       UPDATE mission_tasks SET
         status = ?,
@@ -112,7 +113,7 @@ export class SqliteMissionsStore {
         workspace_path = COALESCE(?, workspace_path),
         started_at = COALESCE(?, started_at),
         completed_at = COALESCE(?, completed_at),
-        error = COALESCE(?, error),
+        error = CASE WHEN ? = 1 THEN ? ELSE error END,
         retry_count = COALESCE(?, retry_count)
       WHERE id = ?
     `);
@@ -123,6 +124,7 @@ export class SqliteMissionsStore {
       updates.workspacePath || null,
       updates.startedAt || (status === 'running' ? Date.now() : null),
       updates.completedAt || (['completed', 'failed'].includes(status) ? Date.now() : null),
+      hasErrorUpdate ? 1 : 0,
       updates.error || null,
       updates.retryCount !== undefined ? updates.retryCount : null,
       id

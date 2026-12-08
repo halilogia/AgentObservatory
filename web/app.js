@@ -122,7 +122,7 @@
     const c = $('#crumb'); c.hidden = !p; if (!p) return;
     const x = el('span', 'ico'); x.innerHTML = ICON.x;
     const label = el('span', 'crumb-content');
-    label.innerHTML = '<span class="crumb-prefix">' + (I18N.language === 'tr' ? 'PROJE' : 'PROJECT') + '</span> ' + p.name;
+    label.append(el('span', 'crumb-prefix', I18N.language === 'tr' ? 'PROJE' : 'PROJECT'), ' ', p.name);
     c.replaceChildren(label, x); c.title = t('proj.leave'); c.setAttribute('aria-label', t('proj.leave') + ': ' + p.name);
   }
   function selectProject(id) {
@@ -542,9 +542,13 @@
             '<h1 class="empty-project-name">' + (I18N.language === 'tr' ? 'Geçici Sohbet Modu' : 'Temporary Chat Mode') + '</h1>' +
             '<p class="empty-project-path">' + (I18N.language === 'tr' ? 'Bu sohbet geçmişe ve Obsidian\'a kaydedilmez. Ayrıldığınızda silinir.' : 'This session is not saved to history or Obsidian. It disappears when you leave.') + '</p>';
         } else if (p) {
-          emptyBox.innerHTML = '<div class="empty-project-pill"><span>' + (I18N.language === 'tr' ? 'Çalışma Alanı' : 'Workspace') + '</span></div>' +
-            '<h1 class="empty-project-name">' + p.name + '</h1>' +
-            '<p class="empty-project-path">' + p.cwd + '</p>';
+          const pill = el('div', 'empty-project-pill');
+          pill.appendChild(el('span', '', I18N.language === 'tr' ? 'Çalışma Alanı' : 'Workspace'));
+          emptyBox.replaceChildren(
+            pill,
+            el('h1', 'empty-project-name', p.name),
+            el('p', 'empty-project-path', p.cwd)
+          );
         } else {
           emptyBox.innerHTML = '<h1 data-i18n="empty.title">' + t('empty.title') + '</h1>';
         }
@@ -563,8 +567,21 @@
     box.style.borderRadius = '8px';
     box.style.fontSize = '13px';
     box.style.color = '#e9d5ff';
-    const items = tastes.map(t => '<div style="margin-top: 4px;"><strong>[' + (t.category || 'General') + ']</strong> ' + (t.preference || '') + ' <span style="opacity: 0.7; font-size: 11px;">(' + (t.confidence ? t.confidence.toFixed(2) : '') + ')</span></div>').join('');
-    box.innerHTML = '<div style="font-weight: 600; color: #c084fc;">🧠 Bu Oturumda Öğrenilen Zevkler (' + tastes.length + '):</div>' + items;
+    const title = el('div', '');
+    title.style.fontWeight = '600';
+    title.style.color = '#c084fc';
+    title.textContent = '🧠 Bu Oturumda Öğrenilen Zevkler (' + tastes.length + '):';
+    box.appendChild(title);
+    for (const t of tastes) {
+      const row = el('div', '');
+      row.style.marginTop = '4px';
+      const cat = el('strong', '', '[' + (t.category || 'General') + ']');
+      const conf = el('span', '', ' (' + (t.confidence ? t.confidence.toFixed(2) : '') + ')');
+      conf.style.opacity = '0.7';
+      conf.style.fontSize = '11px';
+      row.append(cat, ' ' + (t.preference || ''), conf);
+      box.appendChild(row);
+    }
     $('#thread').appendChild(box);
   }
 

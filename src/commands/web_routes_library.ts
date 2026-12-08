@@ -152,7 +152,12 @@ export function createLibraryHandler(ctx: LibraryContext) {
       if (ext === '.svg') {
         let svgText = fs.readFileSync(abs, 'utf8');
         svgText = svgText.replace(/@import\s+url\([^)]+\);?/gi, '');
-        res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+        res.writeHead(200, {
+          'Content-Type': 'image/svg+xml',
+          'Cache-Control': 'public, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+        });
         res.end(svgText);
         return true;
       }

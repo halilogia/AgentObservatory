@@ -73,9 +73,12 @@ export class FreebuffAdapter extends BaseAdapter {
       args.push(prompt);
     }
 
+    const exe = resolveBinary('freebuff');
+    const npmEntry = this.resolveNpmCmdEntry(exe, ['freebuff'], ['freebuff']);
+
     return {
-      exe: resolveBinary('freebuff'),
-      args,
+      exe: npmEntry ? process.execPath : exe,
+      args: npmEntry ? [npmEntry, ...args] : args,
       cwd: validatedCwd,
       env: Object.assign({}, process.env)
     };
@@ -102,7 +105,7 @@ export class FreebuffAdapter extends BaseAdapter {
           tier: 1,
           type: 'tool.invoked',
           data: {
-            tool: toolName,
+            name: toolName,
             input: { target }
           }
         }));
@@ -129,7 +132,7 @@ export class FreebuffAdapter extends BaseAdapter {
         tier: 1,
         type: 'tool.invoked',
         data: {
-          tool: parsed.name || parsed.tool,
+          name: parsed.name || parsed.tool,
           input: parsed.input || parsed.parameters || {}
         }
       }));
@@ -141,7 +144,7 @@ export class FreebuffAdapter extends BaseAdapter {
         tier: 1,
         type: 'tool.completed',
         data: {
-          tool: parsed.name || parsed.tool,
+          name: parsed.name || parsed.tool,
           result: parsed.content || parsed.result
         }
       }));

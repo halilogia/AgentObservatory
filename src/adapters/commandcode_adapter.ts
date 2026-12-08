@@ -141,9 +141,13 @@ export class CommandCodeAdapter extends BaseAdapter {
     }
   }
 
+  override cleanupTask(taskId: string): void {
+    this.streamErrors.delete(taskId);
+  }
+
   override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
     const streamError = this.streamErrors.get(taskId);
-    this.streamErrors.delete(taskId);
+    this.cleanupTask(taskId);
     const task = store.getTask(taskId);
     if (!task || TERMINAL.has(task.status)) return;
     if (code === 0 && !streamError) { super.handleExit(code, taskId, store, stderr); return; }

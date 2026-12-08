@@ -89,3 +89,46 @@ console.log('✔ runner başarısızlık yolu: errorKind');
   assert.strictEqual(pm.cooldownMs, (23 * 60 + 5) * 60000, 'geçmiş saat ertesi güne sarkar');
   console.log('✔ kota bitiş saati ayrıştırma');
 }
+
+// OpenCodeAdapter usage normalization + FreebuffAdapter tool.name + CodexAdapter turn_context/turn.failed + lease cleanup
+import { FreebuffAdapter } from '../src/adapters/freebuff_adapter.ts';
+import { globalRepoLeaseManager } from '../src/runtime/repo_lease.ts';
+{
+  const store = new EventStore({ sqliteStore: new SqliteStore(':memory:') });
+  const ocAdapter = new OpenCodeAdapter();
+  const tid = 'task_oc_usage';
+  store.recordEvent(createEvent({ taskId: tid, agent: 'opencode', type: 'task.started', data: { prompt: 'x' } }));
+  ocAdapter.handleStdoutLine(JSON.stringify({
+    type: 'step_finish',
+    part: { tokens: { input: 42, output: 11, reasoning: 3, cache: { read: 7 } } }
+  }), tid, store);
+  ocAdapter.handleExit(0, tid, store, '');
+  const ocTask = store.getTask(tid)!;
+  assert.strictEqual(ocTask.usage.inputTokens, 42);
+  assert.strictEqual(ocTask.usage.outputTokens, 11);
+  assert.strictEqual(ocTask.usage.cachedTokens, 7);
+  assert.strictEqual(ocTask.usage.reasoningTokens, 3);
+
+  const fb = new FreebuffAdapter();
+  const fbTid = 'task_fb_tool';
+  store.recordEvent(createEvent({ taskId: fbTid, agent: 'freebuff', type: 'task.started', data: { prompt: 'x' } }));
+  fb.handleStdoutLine(JSON.stringify({ type: 'tool_use', name: 'Read', input: { path: 'a.ts' } }), fbTid, store);
+  const fbInvoked = store.getEvents(fbTid).find((e) => e.type === 'tool.invoked')!;
+  assert.strictEqual((fbInvoked.data as any).name, 'Read');
+  assert.strictEqual((fbInvoked.data as any).tool, undefined);
+
+  const cx = new CodexAdapter();
+  const cxTid = 'task_cx_model';
+  store.recordEvent(createEvent({ taskId: cxTid, agent: 'codex', type: 'task.started', data: { prompt: 'x', model: 'custom-model' } }));
+  cx.handleStdoutLine(JSON.stringify({ type: 'turn_context' }), cxTid, store);
+  assert.strictEqual(store.getTask(cxTid)!.model, 'custom-model', 'turn_context without model must not overwrite explicit model');
+  cx.handleStdoutLine(JSON.stringify({ type: 'turn.failed', error: { message: 'Error 429: rate limit' } }), cxTid, store);
+  const cxFail = store.getEvents(cxTid).find((e) => e.type === 'task.failed')!;
+  assert.strictEqual((cxFail.data as any).errorKind, 'rate_limit');
+
+  const runner = new AgentRunner(store);
+  const beforeLeases = globalRepoLeaseManager.repoStatus(process.cwd()).leases.length;
+  assert.throws(() => runner.startTask({ agent: 'freebuff', prompt: 'x', cwd: process.cwd(), repoLease: 'in_place' }));
+  assert.strictEqual(globalRepoLeaseManager.repoStatus(process.cwd()).leases.length, beforeLeases, 'buildCommand throw must release repoLease');
+  console.log('✔ adapter normalization, codex turn_context/turn.failed, and lease cleanup');
+}

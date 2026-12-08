@@ -55,6 +55,7 @@ Launch.exe
 *.ckpt
 screenshots/
 .agents/
+.observatory-worktrees/
 .gravityguard/
 vendor/mlenv/
 windows/flutter/ephemeral/

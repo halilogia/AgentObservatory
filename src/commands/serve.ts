@@ -9,6 +9,7 @@ import { SqliteStore } from '../core/sqlite_store.ts';
 
 const LOCAL_HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
 const LOCAL_ORIGIN_RE = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+const LOOPBACK_ADDR_RE = /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/;
 
 function parseRow(row: any) {
   let data: unknown = {};
@@ -100,7 +101,9 @@ export function startServer(opts: { port?: number; host?: string; dbPath?: strin
 
   const server = http.createServer(async (req, res) => {
     const host = String(req.headers.host || '');
-    const remote = !LOCAL_HOST_RE.test(host);
+    const peerAddr = String(req.socket?.remoteAddress || '');
+    const isLoopbackPeer = !peerAddr || LOOPBACK_ADDR_RE.test(peerAddr);
+    const remote = !isLoopbackPeer || !LOCAL_HOST_RE.test(host);
     if (remote && !(opts.allowedHosts?.() || []).includes(host.toLowerCase())) { res.writeHead(403).end('forbidden host'); return; }
     const origin = String(req.headers.origin || '');
     if (origin) {

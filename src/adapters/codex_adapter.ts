@@ -1,9 +1,24 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { BaseAdapter } from './base_adapter.ts';
 import type { BuiltCommand, CommandOptions } from './base_adapter.ts';
 import type { EventStore } from '../core/event_store.ts';
 import type { AgentCapability, AgentDescriptor } from '../core/mission_types.ts';
 import { createEvent } from '../core/types.ts';
+import { failureData } from '../core/failure.ts';
 import { resolveBinary, validateCwd } from '../core/paths.ts';
+
+function readCodexConfigModel(): string | null {
+  try {
+    const cfgPath = path.join(os.homedir(), '.codex', 'config.toml');
+    if (!fs.existsSync(cfgPath)) return null;
+    const match = fs.readFileSync(cfgPath, 'utf8').match(/^\s*model\s*=\s*["']([^"']+)["']/m);
+    return match?.[1] || null;
+  } catch {
+    return null;
+  }
+}
 
 export class CodexAdapter extends BaseAdapter {
   // Task-level session isolation to prevent cross-task collision in parallel runs
@@ -48,7 +63,9 @@ export class CodexAdapter extends BaseAdapter {
         supportsStreamingJson: true,
         supportsModelSwitching: true
       },
-      supportedModels: ['gpt-6-astra', 'gpt-6.1-sol', 'o3', 'o1'],
+      supportedModels: Array.from(new Set(
+        [readCodexConfigModel(), 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'o3'].filter(Boolean) as string[]
+      )),
       probedAt: Date.now()
     };
     this.cachedDescriptor = desc;
@@ -120,15 +137,16 @@ export class CodexAdapter extends BaseAdapter {
         data: { threadId }
       }));
     } else if (dtype === 'turn_context') {
-      const model = event.model || 'gpt-6-astra';
-      store.recordEvent(createEvent({
-        taskId,
-        sessionId: currentSession,
-        agent: 'codex',
-        tier: 1,
-        type: 'task.started',
-        data: { model }
-      }));
+      if (event.model) {
+        store.recordEvent(createEvent({
+          taskId,
+          sessionId: currentSession,
+          agent: 'codex',
+          tier: 1,
+          type: 'task.started',
+          data: { model: event.model }
+        }));
+      }
     } else if (dtype === 'item.started' || dtype === 'item.created') {
       const item = event.item || {};
       const itype = item.type;
@@ -178,13 +196,14 @@ export class CodexAdapter extends BaseAdapter {
           }
         }));
       } else if (itype === 'error' || itype === 'error_message') {
+        const err = item.message || JSON.stringify(item);
         store.recordEvent(createEvent({
           taskId,
           sessionId: currentSession,
           agent: 'codex',
           tier: 1,
           type: 'task.failed',
-          data: { error: item.message || JSON.stringify(item) }
+          data: failureData(err)
         }));
       }
     } else if (dtype === 'turn.failed') {
@@ -195,7 +214,7 @@ export class CodexAdapter extends BaseAdapter {
         agent: 'codex',
         tier: 1,
         type: 'task.failed',
-        data: { error: err }
+        data: failureData(err)
       }));
     } else if (dtype === 'turn.completed') {
       const usage = event.usage || {};
@@ -217,8 +236,12 @@ export class CodexAdapter extends BaseAdapter {
     }
   }
 
+  override cleanupTask(taskId: string): void {
+    this.taskSessions.delete(taskId);
+  }
+
   override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
     super.handleExit(code, taskId, store, stderr);
-    this.taskSessions.delete(taskId);
+    this.cleanupTask(taskId);
   }
 }

@@ -28,7 +28,8 @@ export class ResourceBroker {
   private currentEpoch: number = 0;
 
   constructor(options: ResourceBrokerOptions = {}) {
-    this.maxSlots = Math.max(1, options.maxConcurrentTasks || 4);
+    const raw = options.maxConcurrentTasks;
+    this.maxSlots = Number.isFinite(raw) ? Math.max(1, Math.floor(raw!)) : 4;
   }
 
   /**
@@ -42,7 +43,8 @@ export class ResourceBroker {
    * Updates max concurrency limit dynamically.
    */
   setMaxSlots(slots: number): void {
-    this.maxSlots = Math.max(1, slots);
+    if (!Number.isFinite(slots)) return;
+    this.maxSlots = Math.max(1, Math.floor(slots));
     this.pumpQueue();
   }
 

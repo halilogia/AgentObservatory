@@ -324,23 +324,38 @@ export async function handleWebPost(
   let b: any;
   try { b = await readJson(req); } catch (e: any) { return fail(e.status || 400, e.status === 413 ? 'too_large' : 'bad_json', e.message); }
 
+  if (url.pathname.startsWith('/api/accounts/google/') && ctx.remote.deviceOf(req)) {
+    return fail(403, 'local_only', 'bu işlem yalnızca bilgisayardaki sayfadan yapılır');
+  }
   if (handleQuotaPost(url, b, json, fail)) return true;
 
   if (url.pathname === '/api/autonomous/start') {
+    if (ctx.remote.deviceOf(req) && !ctx.remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+    if (b?.cwd !== undefined && (typeof b.cwd !== 'string' || !fs.existsSync(b.cwd) || !ctx.allowedDir(b.cwd))) {
+      return fail(400, 'cwd_forbidden', 'çalışma klasörü izinli köklerin dışında');
+    }
     const res = startOrResumeLoop(b?.cwd);
     json(res.success ? 200 : 500, res);
     return true;
   }
   if (url.pathname === '/api/autonomous/stop') {
+    if (ctx.remote.deviceOf(req) && !ctx.remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
     json(200, stopLoop());
     return true;
   }
   if (url.pathname === '/api/autonomous/add') {
+    if (ctx.remote.deviceOf(req) && !ctx.remote.deviceOf(req)?.write) return fail(403, 'read_only', 'Salt okunur cihaz');
+    if (b?.cwd !== undefined && (typeof b.cwd !== 'string' || !fs.existsSync(b.cwd) || !ctx.allowedDir(b.cwd))) {
+      return fail(400, 'cwd_forbidden', 'çalışma klasörü izinli köklerin dışında');
+    }
     const res = addMilestone(b?.milestone || b, b?.cwd);
     json(res.success ? 200 : 400, res);
     return true;
   }
 
+  if (url.pathname.startsWith('/api/scheduled/') && ctx.remote.deviceOf(req) && !ctx.remote.deviceOf(req)?.write) {
+    return fail(403, 'read_only', 'Salt okunur cihaz');
+  }
   if (handleScheduledPost(url, b, json, fail)) return true;
   if (await handleTerminalAndLeasePost(ctx, req, url, b, json, fail)) return true;
   if (await handleUiPost(ctx, req, url, b, db, json, fail)) return true;

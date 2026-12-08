@@ -3,6 +3,20 @@
   'use strict';
   const en = () => document.documentElement.lang === 'en';
   const tr = (a, b) => en() ? b : a;
+  function newUuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      const hex = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = (Math.random() * 16) | 0;
+      return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+  }
   const node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = String(text); return e; };
   const drafts = new Map();
   function readDraft(key) {
@@ -227,7 +241,7 @@
         form.addEventListener('submit', async event => {
           event.preventDefault(); if (!form.reportValidity() || button.disabled) return;
           persistFields();
-          const v = values(); const serialized = JSON.stringify(v); if (!requestId || serialized !== lastValues || requestRevision !== doc.revision) requestId = crypto.randomUUID(); lastValues = serialized; requestRevision = doc.revision;
+          const v = values(); const serialized = JSON.stringify(v); if (!requestId || serialized !== lastValues || requestRevision !== doc.revision) requestId = newUuid(); lastValues = serialized; requestRevision = doc.revision;
           const current = readDraft(key); current.requestId = requestId; current.requestRevision = requestRevision; current.lastValues = serialized; current.continueAgent = continueBox.checked; delete current.message; saveDraft(key, current);
           button.disabled = true; status.textContent = tr('Gönderiliyor…', 'Submitting…');
           try {

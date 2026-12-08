@@ -145,6 +145,18 @@ function discoverCodexModels(): DiscoveredModel[] {
 
   const codexModels: DiscoveredModel[] = [
     {
+      id: 'gpt-6.2-sol',
+      name: 'GPT-6.2 Sol (Flagship Reasoning)',
+      description: 'OpenAI en güncel amiral gemisi: En yüksek akıl yürütme gücü',
+      isDefault: activeModel === 'gpt-6.2-sol'
+    },
+    {
+      id: 'gpt-6.2-astra',
+      name: 'GPT-6.2 Astra',
+      description: 'Yeni nesil hızlı frontier model',
+      isDefault: activeModel === 'gpt-6.2-astra'
+    },
+    {
       id: 'gpt-6.1-sol',
       name: 'GPT-6.1 Sol (Flagship Reasoning)',
       description: 'OpenAI amiral gemisi: En yüksek akıl yürütme ve otonom icra gücü',

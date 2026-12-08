@@ -146,6 +146,18 @@ test('repo lease: cleanup worktree ve dali siler', () => {
     assert.equal(result.worktreeRemoved, true);
     assert.equal(fs.existsSync(isolated.cwd), false);
     assert.equal(result.lease?.status, 'released');
+
+    // Alt dizinden alinan lease ana repo ile ayni kilidi paylasmali
+    const subDir = path.join(repo, 'packages', 'sub');
+    fs.mkdirSync(subDir, { recursive: true });
+    const subLease = manager.beginTask({ repoPath: subDir, taskId: 'task_sub', agent: 'claude', mode: 'in_place' });
+    assert.equal(subLease.granted, false, 'Alt dizin ana repo yazicisiyla cakismali');
+
+    // Git olmayan klasorde mode=worktree firlatmadan reddedilmeli
+    const nonGit = path.join(tempRoot, 'non_git');
+    fs.mkdirSync(nonGit);
+    const nonGitWt = manager.beginTask({ repoPath: nonGit, taskId: 'task_nongit', agent: 'codex', mode: 'worktree' });
+    assert.equal(nonGitWt.granted, false);
   } finally {
     store.close();
     fs.rmSync(tempRoot, { recursive: true, force: true });

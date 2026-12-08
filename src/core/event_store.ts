@@ -39,7 +39,12 @@ export class EventStore extends EventEmitter {
     }
     this.seenEventIds.add(event.id);
     if (this.seenEventIds.size > this.maxEvents * 2) {
-      this.seenEventIds.clear();
+      const dropCount = this.seenEventIds.size - this.maxEvents;
+      let i = 0;
+      for (const id of this.seenEventIds) {
+        if (i++ >= dropCount) break;
+        this.seenEventIds.delete(id);
+      }
     }
 
     this.events.push(event);
@@ -72,6 +77,17 @@ export class EventStore extends EventEmitter {
         error: null
       };
       this.tasks.set(event.taskId, task);
+      if (this.tasks.size > 2000) {
+        for (const [oldId, oldTask] of this.tasks) {
+          if (oldId !== event.taskId && TERMINAL_STATUSES.has(oldTask.status)) {
+            this.tasks.delete(oldId);
+            if (oldTask.sessionId && this.sessionToTask.get(oldTask.sessionId) === oldId) {
+              this.sessionToTask.delete(oldTask.sessionId);
+            }
+            if (this.tasks.size <= 1500) break;
+          }
+        }
+      }
     }
 
     if (event.sessionId) {
@@ -172,7 +188,31 @@ export class EventStore extends EventEmitter {
   }
 
   cancelTask(taskId: string, reason: string = 'Kullanıcı tarafından iptal edildi'): boolean {
-    return this.sqliteStore.cancelTask(taskId, reason);
+    const cancelled = this.sqliteStore.cancelTask(taskId, reason);
+    if (!cancelled) return false;
+
+    const now = Date.now();
+    const memTask = this.tasks.get(taskId);
+    if (memTask && !TERMINAL_STATUSES.has(memTask.status)) {
+      memTask.status = 'cancelled';
+      memTask.endTime = now;
+      memTask.durationMs = now - memTask.startTime;
+      memTask.error = reason;
+    }
+
+    const cancelEvent: TaskEvent = {
+      id: `evt_cancel_${taskId}_${now}`,
+      taskId,
+      sessionId: memTask?.sessionId ?? null,
+      agent: memTask?.agent ?? 'claude',
+      tier: 1,
+      type: 'task.cancelled',
+      data: { reason },
+      timestamp: now
+    };
+    this.emit('event', cancelEvent);
+    this.emit(`task:${taskId}`, cancelEvent);
+    return true;
   }
 
   /** Ajan kimliği akışta vermediyse (Cline) sonradan oturum kimliği yazılır. */

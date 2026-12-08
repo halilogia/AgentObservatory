@@ -69,6 +69,14 @@
     }
 
     var q = quotaDataCache;
+    var esc = function (s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    };
     var grid = el('div', 'hud-quota-grid');
 
     // 1. Claude Code
@@ -76,16 +84,16 @@
     var clCard = el('div', 'hud-quota-card');
     clCard.style.borderLeft = '4px solid #a855f7';
     var clHead = el('div', 'hud-quota-card-head');
-    clHead.innerHTML = `<strong>🟣 Claude Code</strong> <span class="hud-badge agent-claude">${cl.status || 'Aktif'}</span>`;
+    clHead.innerHTML = `<strong>🟣 Claude Code</strong> <span class="hud-badge agent-claude">${esc(cl.status || 'Aktif')}</span>`;
     var clMeta = el('div', 'hud-quota-meta');
-    clMeta.innerHTML = `<div>Hesap: <code>${cl.account || 'Bilinmiyor'}</code></div><div>Model: <strong>${cl.model || 'Bilinmiyor'}</strong> (${cl.tier || 'Pro'})</div>`;
+    clMeta.innerHTML = `<div>Hesap: <code>${esc(cl.account || 'Bilinmiyor')}</code></div><div>Model: <strong>${esc(cl.model || 'Bilinmiyor')}</strong> (${esc(cl.tier || 'Pro')})</div>`;
     
     var clBarBox = el('div', 'hud-quota-bar-box');
     var clPct = Math.min(100, Math.round(cl.usage_percent || 0));
     clBarBox.innerHTML = `
       <div class="hud-quota-bar-label"><span>5 Saatlik Token Havuzu: <strong>${(cl.tokens_5h || 0).toLocaleString()} / ${(cl.token_limit_5h || 200000).toLocaleString()}</strong></span> <span>%${clPct}</span></div>
       <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${clPct}%; background: linear-gradient(90deg, #a855f7, #c084fc);"></div></div>
-      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${cl.countdown_text || '--'}</strong> (Saat: ${cl.reset_clock || '--'})</div>
+      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${esc(cl.countdown_text || '--')}</strong> (Saat: ${esc(cl.reset_clock || '--')})</div>
     `;
     clCard.append(clHead, clMeta, clBarBox);
     grid.appendChild(clCard);
@@ -95,16 +103,16 @@
     var cxCard = el('div', 'hud-quota-card');
     cxCard.style.borderLeft = '4px solid #22c55e';
     var cxHead = el('div', 'hud-quota-card-head');
-    cxHead.innerHTML = `<strong>🟢 OpenAI Codex</strong> <span class="hud-badge agent-codex">${cx.status || 'Boşta'}</span>`;
+    cxHead.innerHTML = `<strong>🟢 OpenAI Codex</strong> <span class="hud-badge agent-codex">${esc(cx.status || 'Boşta')}</span>`;
     var cxMeta = el('div', 'hud-quota-meta');
-    cxMeta.innerHTML = `<div>Model: <strong>${cx.model || 'GPT-6.1 Sol'}</strong> (reasoning: ${cx.reasoning || 'low'})</div><div>Haftalık Tüketim: <strong>${((cx.tokens_7d || 0)/1e6).toFixed(2)}M / ${((cx.token_limit_7d || 4e6)/1e6).toFixed(1)}M</strong></div>`;
+    cxMeta.innerHTML = `<div>Model: <strong>${esc(cx.model || 'GPT-6.1 Sol')}</strong> (reasoning: ${esc(cx.reasoning || 'low')})</div><div>Haftalık Tüketim: <strong>${((cx.tokens_7d || 0)/1e6).toFixed(2)}M / ${((cx.token_limit_7d || 4e6)/1e6).toFixed(1)}M</strong></div>`;
     
     var cxBarBox = el('div', 'hud-quota-bar-box');
     var cxPct = Math.min(100, Math.round(cx.usage_percent_5h || 0));
     cxBarBox.innerHTML = `
       <div class="hud-quota-bar-label"><span>5 Saatlik Oturum: <strong>${(cx.tokens_5h || 0).toLocaleString()} / ${(cx.token_limit_5h || 250000).toLocaleString()}</strong></span> <span>%${cxPct}</span></div>
       <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${cxPct}%; background: linear-gradient(90deg, #22c55e, #4ade80);"></div></div>
-      <div class="hud-quota-reset">Durum: <strong>${cx.countdown_text || 'Sıfırlandı / Hazır'}</strong></div>
+      <div class="hud-quota-reset">Durum: <strong>${esc(cx.countdown_text || 'Sıfırlandı / Hazır')}</strong></div>
     `;
     cxCard.append(cxHead, cxMeta, cxBarBox);
     grid.appendChild(cxCard);
@@ -114,16 +122,16 @@
     var agCard = el('div', 'hud-quota-card');
     agCard.style.borderLeft = '4px solid #3b82f6';
     var agHead = el('div', 'hud-quota-card-head');
-    agHead.innerHTML = `<strong>🔵 Google Antigravity</strong> <span class="hud-badge agent-gemini">${ag.status || 'Aktif'}</span>`;
+    agHead.innerHTML = `<strong>🔵 Google Antigravity</strong> <span class="hud-badge agent-gemini">${esc(ag.status || 'Aktif')}</span>`;
     var agMeta = el('div', 'hud-quota-meta');
-    agMeta.innerHTML = `<div>Hesap: <code>${ag.account || 'Bilinmiyor'}</code></div><div>Model: <strong>${ag.model || 'Gemini 4 Argon'}</strong></div>`;
+    agMeta.innerHTML = `<div>Hesap: <code>${esc(ag.account || 'Bilinmiyor')}</code></div><div>Model: <strong>${esc(ag.model || 'Gemini 4 Argon')}</strong></div>`;
     
     var agBarBox = el('div', 'hud-quota-bar-box');
     var agPct = Math.min(100, Math.round(ag.five_hour_percent || 0));
     agBarBox.innerHTML = `
       <div class="hud-quota-bar-label"><span>5 Saatlik İstek Kotası: <strong>${ag.requests_5h || 0} / ${ag.step_limit_5h || 1000}</strong></span> <span>%${agPct}</span></div>
       <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${agPct}%; background: linear-gradient(90deg, #3b82f6, #60a5fa);"></div></div>
-      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${ag.countdown_text || '--'}</strong> (Günlük RPD: ${ag.requests_today || 0}/${ag.rpd_limit || 2000})</div>
+      <div class="hud-quota-reset">⏳ Sıfırlanma: <strong>${esc(ag.countdown_text || '--')}</strong> (Günlük RPD: ${ag.requests_today || 0}/${ag.rpd_limit || 2000})</div>
     `;
     agCard.append(agHead, agMeta, agBarBox);
     grid.appendChild(agCard);
@@ -247,8 +255,8 @@
       var cHead = el('div', 'hud-quota-card-head');
       cHead.innerHTML = `
         <div>
-          <strong>📧 ${acc.email}</strong>
-          ${acc.label ? `<span class="hud-badge">${acc.label}</span>` : ''}
+          <strong>📧 ${esc(acc.email)}</strong>
+          ${acc.label ? `<span class="hud-badge">${esc(acc.label)}</span>` : ''}
           ${acc.is_default ? '<span class="hud-badge agent-gemini">VARSAYILAN</span>' : ''}
         </div>
       `;
@@ -279,7 +287,7 @@
         <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${fiveHourPct}%; background: linear-gradient(90deg, #3b82f6, #60a5fa);"></div></div>
         <div class="hud-quota-bar-label" style="margin-top:8px;"><span>Günlük RPD: <strong>${acc.requests_today || 0} / ${acc.rpd_limit || 2000}</strong></span> <span>%${dailyPct}</span></div>
         <div class="hud-quota-bar-track"><div class="hud-quota-bar-fill" style="width: ${dailyPct}%; background: linear-gradient(90deg, #0ea5e9, #38bdf8);"></div></div>
-        <div class="hud-quota-reset" style="margin-top:6px;">⏳ Sıfırlanma: <strong>${acc.countdown_text || 'Hazır'}</strong> (Saat: ${acc.reset_clock || '--'})</div>
+        <div class="hud-quota-reset" style="margin-top:6px;">⏳ Sıfırlanma: <strong>${esc(acc.countdown_text || 'Hazır')}</strong> (Saat: ${esc(acc.reset_clock || '--')})</div>
       `;
       card.appendChild(bBox);
       accGrid.appendChild(card);

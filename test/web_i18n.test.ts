@@ -20,10 +20,13 @@ assert.deepStrictEqual(en.filter((k) => !tr.includes(k)), [], 'Türkçede eksik 
 
 // 2) kodda ve HTML'de kullanılan anahtarların hepsi tanımlı
 const used = new Set<string>();
-const app = read('web/app.js'), html = read('web/index.html');
+const app = read('web/app.js'), html = read('web/index.html'), accounts = read('web/accounts.js'), projTree = read('web/project_tree.js');
 for (const m of app.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
+for (const m of accounts.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
+for (const m of projTree.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
 for (const m of html.matchAll(/data-i18n="([\w.]+)"/g)) used.add(m[1]);
 for (const m of html.matchAll(/data-i18n-attr="([^"]+)"/g)) for (const pair of m[1].split(';')) used.add(pair.split(':')[1].trim());
+used.add('term.kill');
 for (const k of used) { if (k.endsWith('.')) continue; /* t('api.' + kod) gibi dinamik önek: aşağıda aile olarak sınanır */ assert.ok(tr.includes(k) || tr.includes(k + '_other'), `anahtar tanımsız: ${k}`); /* çoğul anahtarlar key_one / key_other */ }
 
 // 3) dinamik anahtar aileleri

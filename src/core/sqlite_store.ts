@@ -101,7 +101,7 @@ export class SqliteStore {
       this.db.exec('COMMIT;');
       return result;
     } catch (error) {
-      this.db.exec('ROLLBACK;');
+      try { this.db.exec('ROLLBACK;'); } catch { /* already rolled back */ }
       throw error;
     }
   }
@@ -114,7 +114,7 @@ export class SqliteStore {
       this.db.exec('COMMIT;');
       return result;
     } catch (error) {
-      this.db.exec('ROLLBACK;');
+      try { this.db.exec('ROLLBACK;'); } catch { /* already rolled back */ }
       throw error;
     }
   }

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { globalSqlite } from '../core/sqlite_store.ts';
+import { globalSqlite, canonicalRepoPath } from '../core/sqlite_store.ts';
 import type { ReconcileOptions, ReconcileSummary } from './worktree_types.ts';
 import { removeWorktree, runGit } from './worktree_git.ts';
 
@@ -83,7 +83,7 @@ export function discoverWorktreeRoots(customRoots?: string[]): string[] {
 function listActiveLeaseWorktrees(): Set<string> {
   const activeLeaseWorktrees = new Set<string>();
   try {
-    const leases = globalSqlite.listRepoLeases({ includeReleased: false });
+    const leases = globalSqlite.listRepoLeases({ includeReleased: false, limit: 10_000 });
     const now = Date.now();
     for (const l of leases) {
       if (l.status === 'active' && l.expiresAt > now && l.worktreePath) {
@@ -145,10 +145,12 @@ function resolveWorktreeBranch(wtPath: string, fallback: string): string {
 }
 
 function removeWorktreeAndLeftoverDir(mainRepo: string, wtPath: string): void {
-  removeWorktree(mainRepo, wtPath, true);
-  if (fs.existsSync(wtPath)) {
+  const canonMain = canonicalRepoPath(mainRepo);
+  const canonWt = canonicalRepoPath(wtPath);
+  removeWorktree(canonMain, canonWt, true);
+  if (fs.existsSync(canonWt)) {
     try {
-      fs.rmSync(wtPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      fs.rmSync(canonWt, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     } catch {}
   }
 }
@@ -295,6 +297,9 @@ export function reconcileOrphans(options: ReconcileOptions = {}): ReconcileSumma
             try {
               runGit(mainRepo, ['branch', '-f', rescueBranchName, headSha]);
             } catch (bErr: any) {
+              if (autoRescue) {
+                throw new Error(`Kurtarma dalı (${rescueBranchName}) oluşturulamadı: ${bErr.message}`);
+              }
               process.stderr.write(`[WorktreeManager] Rescue branch oluşturma uyarısı (${rescueBranchName}): ${bErr.message}\n`);
             }
 

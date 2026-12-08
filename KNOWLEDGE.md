@@ -51,6 +51,9 @@ yazılır; sunucu Zod ile doğrular ve tam belge olarak saklar. Renderer
 - **Form devamı:** Form yanıtı komut/izin yetkisi değildir; devam isteği
   sunucuda da `continue: true` ile doğrulanır, `dangerouslySkipPermissions`
   daima `false`.
+- **Windows 8.3 kısa yolları (`os.tmpdir()`):** Worktree doğrulaması (`worktree_git.ts`) ve kira yollarında `canonicalRepoPath` (`realpathSync.native`) kullanılmadan kısa/uzun yol karşılaştırması başarısız olur.
+- **Token kullanım şeması (`usage.updated`):** `EventStore` ve `SqliteEvents` yalnızca `camelCase` (`inputTokens`, `cachedTokens`, `outputTokens`, `reasoningTokens`) okur; `snake_case` alanlar sessizce düşer.
+- **Loopback ve uzak erişim sınırı:** `remote` tespiti ve `tailscale-user-login` güveni yalnızca `Host` başlığına değil, `req.socket.remoteAddress` loopback kontrolüne dayanmalıdır.
 
 ---
 
@@ -58,7 +61,7 @@ yazılır; sunucu Zod ile doğrular ve tam belge olarak saklar. Renderer
 
 ```bash
 npm run typecheck          # tsc --noEmit
-npm test                   # 60+ test dosyası, in-memory SQLite
+npm test                   # 70 test dosyası, in-memory SQLite
 node --experimental-strip-types src/cli.ts doctor
 node --experimental-strip-types scripts/verify_intelligent_ui_browser.mjs
 ```

@@ -104,23 +104,31 @@ export class StateMachine {
   }
 
   completeRun(runId: string, leaseToken: string, success = true, error?: string, now = Date.now()): boolean {
-    const run = this.store.withTransaction((db) => {
+    const nextTaskStatus: TaskStatus = success ? 'completed' : 'failed';
+    const nextRunStatus = success ? 'completed' : 'failed';
+
+    return this.store.withTransaction((db) => {
       const row = db.prepare('SELECT task_id, status FROM agent_runs WHERE id = ? AND lease_token = ?').get(runId, leaseToken) as
         { task_id: string; status: string } | undefined;
       if (!row || row.status !== 'active') {
-        return undefined; // Stale or expired lease! Rejected.
+        return false; // Stale or expired lease! Rejected.
       }
-      if (error) {
-        db.prepare('UPDATE mission_tasks SET error = ? WHERE id = ?').run(error, row.task_id);
+
+      const task = db.prepare('SELECT status FROM mission_tasks WHERE id = ?').get(row.task_id) as
+        { status: TaskStatus } | undefined;
+      if (!task) {
+        throw new Error(`Görev bulunamadı: ${row.task_id}`);
       }
-      return row;
+      if (task.status !== nextTaskStatus && !TRANSITIONS[task.status]?.has(nextTaskStatus)) {
+        throw new Error(`Geçersiz görev durumu geçişi: ${task.status} -> ${nextTaskStatus}`);
+      }
+
+      db.prepare(`UPDATE mission_tasks SET status = ?, completed_at = ?, error = COALESCE(?, error) WHERE id = ?`)
+        .run(nextTaskStatus, now, error ?? null, row.task_id);
+      db.prepare("UPDATE agent_runs SET status = ?, completed_at = ?, error = COALESCE(?, error) WHERE id = ? AND status = 'active'")
+        .run(nextRunStatus, now, error ?? null, runId);
+      return true;
     });
-
-    if (!run) return false;
-
-    const nextTaskStatus: TaskStatus = success ? 'completed' : 'failed';
-    this.transition(run.task_id, nextTaskStatus, now);
-    return true;
   }
 }
 

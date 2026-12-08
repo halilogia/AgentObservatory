@@ -62,8 +62,9 @@ const MAX_FAILS = 5;
 const LOCK_MS = 10 * 60000;
 const COOKIE = 'obs_dev';
 const COOKIE_MAX_AGE = 180 * 24 * 3600;
+const LOOPBACK_ADDR_RE = /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/;
 /** uzak (telefon) cihazın ASLA çağıramayacağı yollar: yalnızca yerel sayfa */
-const LOCAL_ONLY = [/^\/api\/pair\/new$/, /^\/api\/remote/, /^\/api\/devices/, /^\/api\/folders/, /^\/api\/snapshot$/, /^\/api\/restore$/];
+const LOCAL_ONLY = [/^\/api\/pair\/new$/, /^\/api\/remote/, /^\/api\/devices/, /^\/api\/folders/, /^\/api\/snapshot$/, /^\/api\/restore$/, /^\/api\/accounts\/google/];
 
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -209,7 +210,9 @@ export class Remote {
   gate = async (ctx: ExtraCtx & { remote: boolean }, pairPage: () => string, pairScript: () => string): Promise<boolean> => {
     if (!ctx.remote) return false;
     const { req, res, url, json } = ctx; const p = url.pathname, method = req.method || 'GET';
-    const login = String(req.headers['tailscale-user-login'] || '');
+    const peerAddr = String(req.socket?.remoteAddress || '');
+    const isLoopbackPeer = !peerAddr || LOOPBACK_ADDR_RE.test(peerAddr);
+    const login = isLoopbackPeer ? String(req.headers['tailscale-user-login'] || '') : '';
     if (this.cfg.login && login !== this.cfg.login) { json(403, { code: 'wrong_account' }); return true; }
 
     const csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -227,7 +230,7 @@ export class Remote {
       try { const chunks: Buffer[] = []; let n = 0; for await (const c of req) { n += (c as Buffer).length; if (n > 4096) throw new Error('big'); chunks.push(c as Buffer); } body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { json(400, { code: 'bad_json' }); return true; }
       const r = this.pair(body.code, body.name, login || undefined);
       if (!r.ok) { json(r.reason === 'locked' ? 429 : 403, { code: 'pair_' + r.reason }); return true; }
-      const isHttps = (req.headers['x-forwarded-proto'] === 'https') || Boolean(this.cfg.host || this.ts.dnsName || login);
+      const isHttps = (isLoopbackPeer && req.headers['x-forwarded-proto'] === 'https') || Boolean(this.cfg.host || this.ts.dnsName || login);
       const secureAttr = isHttps ? '; Secure' : '';
       res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(r.cookie)}; Path=/; HttpOnly${secureAttr}; SameSite=Strict; Max-Age=${COOKIE_MAX_AGE}`);
       json(200, { ok: true });

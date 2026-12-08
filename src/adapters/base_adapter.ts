@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { EventStore } from '../core/event_store.ts';
 import type { AgentType } from '../core/types.ts';
@@ -48,6 +49,31 @@ export abstract class BaseAdapter {
     return this.getCapabilities().includes(cap);
   }
 
+  cleanupTask(_taskId: string): void {}
+
+  protected resolveNpmCmdEntry(exe: string, pkgNames: string[], binNames: string[] = []): string | null {
+    if (!/\.(cmd|bat)$/i.test(exe)) return null;
+    for (const pkgName of pkgNames) {
+      const pkgDir = path.join(path.dirname(exe), 'node_modules', ...pkgName.split('/'));
+      const manifest = path.join(pkgDir, 'package.json');
+      if (!fs.existsSync(manifest)) continue;
+      try {
+        const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        let bin = typeof pkg.bin === 'string' ? pkg.bin : undefined;
+        if (!bin && pkg.bin && typeof pkg.bin === 'object') {
+          for (const k of [...binNames, pkgName, path.basename(pkgName)]) {
+            if (typeof pkg.bin[k] === 'string') { bin = pkg.bin[k]; break; }
+          }
+        }
+        if (typeof bin === 'string') {
+          const entry = path.resolve(pkgDir, bin);
+          if (fs.existsSync(entry)) return entry;
+        }
+      } catch { /* ignore malformed manifest */ }
+    }
+    return null;
+  }
+
   protected probeBinary(name: string): { isAvailable: boolean; version?: string; exePath?: string } {
     try {
       const exe = resolveBinary(name);
@@ -55,10 +81,13 @@ export abstract class BaseAdapter {
       if (!exists) {
         return { isAvailable: false, exePath: exe };
       }
+      const isPs1 = /\.ps1$/i.test(exe);
       const viaShell = /\.(cmd|bat)$/i.test(exe);
-      const r = viaShell
-        ? spawnSync(`"${exe}" --version`, { encoding: 'utf8', timeout: 5000, shell: true, windowsHide: true })
-        : spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+      const r = isPs1
+        ? spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', exe, '--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
+        : viaShell
+          ? spawnSync(`"${exe}" --version`, { encoding: 'utf8', timeout: 5000, shell: true, windowsHide: true })
+          : spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
       const version = ((r.stdout || '') + (r.stderr || '')).trim().split('\n')[0] || undefined;
       return {
         isAvailable: true,

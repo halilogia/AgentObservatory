@@ -68,7 +68,20 @@ export class CodexLineParser implements LineParser {
     if (o.type === 'event_msg' && this.open && !this.skip) {
       if (p.type === 'token_count' && p.info?.last_token_usage) {
         const u = p.info.last_token_usage;
-        out.push(this.ev('usage.updated', { usage: { input_tokens: u.input_tokens ?? 0, output_tokens: u.output_tokens ?? 0 } }, ts, `${key}:tok`));
+        const inTok = u.input_tokens ?? 0;
+        const outTok = u.output_tokens ?? 0;
+        const cacheTok = u.cached_input_tokens ?? 0;
+        const reasonTok = u.reasoning_output_tokens ?? 0;
+        out.push(this.ev('usage.updated', {
+          usage: {
+            inputTokens: inTok,
+            cachedTokens: cacheTok,
+            outputTokens: outTok,
+            reasoningTokens: reasonTok,
+            input_tokens: inTok,
+            output_tokens: outTok
+          }
+        }, ts, `${key}:tok`));
       } else if (p.type === 'task_complete') {
         // kota / hata görev sonunda `error.message` ile gelir (ör. "You've hit your usage limit ...")
         if (p.error?.message) out.push(this.ev('task.failed', failureData(String(p.error.message), { exitCode: 1 }), ts, `${key}:end`));

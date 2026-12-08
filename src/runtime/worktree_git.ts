@@ -4,6 +4,15 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import type { WorktreeCreateResult, WorktreeInfo } from './worktree_types.ts';
 
+/** Rejects git refs/branches starting with '-' or containing control chars to prevent flag injection. */
+function assertSafeGitRef(ref: string, label = 'ref'): string {
+  const v = String(ref || '').trim();
+  if (!v || v.startsWith('-') || /[\x00-\x1f\x7f]/.test(v)) {
+    throw new Error(`Geçersiz git ${label}: ${v}`);
+  }
+  return v;
+}
+
 /**
  * Runs a git command in the target repo directory safely.
  */
@@ -53,7 +62,7 @@ export function isGitRepo(repoPath: string): boolean {
  * Gets current HEAD commit SHA.
  */
 export function getHeadSha(repoPath: string, ref: string = 'HEAD'): string {
-  return runGit(repoPath, ['rev-parse', ref]);
+  return runGit(repoPath, ['rev-parse', assertSafeGitRef(ref, 'ref')]);
 }
 
 /**
@@ -130,11 +139,13 @@ export function createWorktree(
   targetDir?: string,
   baseRef?: string
 ): WorktreeCreateResult {
+  const safeBranch = assertSafeGitRef(branchName, 'branch');
+  const safeBase = baseRef ? assertSafeGitRef(baseRef, 'baseRef') : undefined;
   const rootRepo = path.resolve(repoPath);
   const existingWorktrees = listWorktrees(rootRepo);
 
   // Default targetDir is ../.observatory-worktrees/<branchName-sanitized>
-  const sanitizedName = branchName.replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+  const sanitizedName = safeBranch.replace(/[^a-zA-Z0-9_\-\.]/g, '_');
   const wtPath = targetDir
     ? path.resolve(targetDir)
     : path.resolve(rootRepo, '..', '.observatory-worktrees', sanitizedName);
@@ -160,7 +171,7 @@ export function createWorktree(
   // Check if branch already exists in repo
   let branchExists = false;
   try {
-    runGit(rootRepo, ['rev-parse', '--verify', `refs/heads/${branchName}`]);
+    runGit(rootRepo, ['rev-parse', '--verify', `refs/heads/${safeBranch}`]);
     branchExists = true;
   } catch {
     branchExists = false;
@@ -168,11 +179,11 @@ export function createWorktree(
 
   const args = ['worktree', 'add'];
   if (branchExists) {
-    args.push(wtPath, branchName);
+    args.push(wtPath, safeBranch);
   } else {
-    args.push('-b', branchName, wtPath);
-    if (baseRef) {
-      args.push(baseRef);
+    args.push('-b', safeBranch, wtPath);
+    if (safeBase) {
+      args.push(safeBase);
     }
   }
 
@@ -180,7 +191,7 @@ export function createWorktree(
 
   return {
     worktreePath: wtPath,
-    branch: branchName,
+    branch: safeBranch,
     created: true
   };
 }
@@ -202,9 +213,10 @@ export function checkConflicts(options: {
   targetBranch?: string;
 }): { clean: boolean; conflictFiles: string[]; error?: string } {
   const repoPath = path.resolve(options.repoPath);
-  const target = options.targetBranch || getCurrentBranch(repoPath);
+  const target = assertSafeGitRef(options.targetBranch || getCurrentBranch(repoPath), 'targetBranch');
+  const source = assertSafeGitRef(options.sourceBranch, 'sourceBranch');
   try {
-    execFileSync('git', ['merge-tree', '--write-tree', target, options.sourceBranch], {
+    execFileSync('git', ['merge-tree', '--write-tree', target, source], {
       cwd: repoPath,
       encoding: 'utf8',
       timeout: 60_000,
@@ -235,6 +247,20 @@ export function checkConflicts(options: {
 export function removeWorktree(repoPath: string, worktreePath: string, force: boolean = true): void {
   const rootRepo = path.resolve(repoPath);
   const resolvedPath = path.resolve(worktreePath);
+  const norm = (p: string) => path.resolve(p).toLowerCase();
+  const wtRoot = path.resolve(rootRepo, '..', '.observatory-worktrees');
+  const isUnderWtRoot = norm(resolvedPath).startsWith(norm(wtRoot) + path.sep);
+  let isRegisteredWt = false;
+  try {
+    isRegisteredWt = listWorktrees(rootRepo).some(
+      (w) => norm(w.worktreePath) === norm(resolvedPath) && norm(w.worktreePath) !== norm(rootRepo)
+    );
+  } catch {
+    isRegisteredWt = false;
+  }
+  if (norm(resolvedPath) === norm(rootRepo) || (!isRegisteredWt && !isUnderWtRoot)) {
+    throw new Error(`Güvenlik: Geçersiz worktree yolu silinemez: ${resolvedPath}`);
+  }
 
   const args = ['worktree', 'remove'];
   if (force) args.push('--force');
@@ -265,7 +291,7 @@ export function removeWorktree(repoPath: string, worktreePath: string, force: bo
  * Creates a new branch from a base ref.
  */
 export function createBranch(repoPath: string, branchName: string, startPoint: string = 'HEAD'): void {
-  runGit(repoPath, ['branch', branchName, startPoint]);
+  runGit(repoPath, ['branch', '--', assertSafeGitRef(branchName, 'branch'), assertSafeGitRef(startPoint, 'startPoint')]);
 }
 
 /**
@@ -273,7 +299,7 @@ export function createBranch(repoPath: string, branchName: string, startPoint: s
  */
 export function deleteBranch(repoPath: string, branchName: string, force: boolean = false): void {
   const flag = force ? '-D' : '-d';
-  runGit(repoPath, ['branch', flag, branchName]);
+  runGit(repoPath, ['branch', flag, '--', assertSafeGitRef(branchName, 'branch')]);
 }
 
 /**
@@ -288,7 +314,7 @@ export function mergeBranch(
   if (commitMessage) {
     args.push('-m', commitMessage);
   }
-  args.push(sourceBranch);
+  args.push('--', assertSafeGitRef(sourceBranch, 'sourceBranch'));
 
   try {
     runGit(repoPath, args);
