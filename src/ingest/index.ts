@@ -1,6 +1,8 @@
 // observatory ingest [--follow] [--sources claude,codex,opencode,agy,commandcode] [--active-minutes 30] [--backfill]
 // Observatory dışında (terminalde elle) başlatılan Claude Code, Codex, OpenCode, Antigravity ve Command Code oturumlarını, ajanların
 // kendi kayıt dosyalarını OKUYARAK (salt okunur) olay deposuna ekler. Kimlik bilgisi dosyalarına dokunmaz.
+import { AGY_NO_SHELL_NOTE } from '../adapters/agy_adapter.ts';
+import { redactText } from '../core/redact.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,7 +79,7 @@ export function makeManagedCheck(dbPath?: string): ManagedCheck & { close?: () =
           "SELECT 1 FROM tasks WHERE agent = ? AND prompt = ? AND ABS(start_time - ?) < 180000 AND task_id NOT LIKE 'ext\\_%' ESCAPE '\\' LIMIT 1"
         );
       }
-      const row = stmt.get(agent, prompt, ts);
+      const row = stmt.get(agent, redactText(prompt.replace(AGY_NO_SHELL_NOTE.trim(), '').trimEnd()), ts); // depodaki istem süzülmüş ve notsuzdur
       return !!row;
     } catch { return false; }
   }) as ManagedCheck & { close?: () => void };

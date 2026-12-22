@@ -30,8 +30,6 @@
 
 ## Bilinen eksikler (2026-12-22)
 
-- [ ] Bağlanmamış orkestratör kodu: `direct_runner`, `dag_scheduler`, `state_machine`, `metrics` ya bir araca bağlanacak ya kaldırılacak.
-- [ ] Copilot: açık izin hiçbir giriş noktasından verilemediği için kullanılamıyor.
 
 ## Sıradaki (v2.0 adayları)
 

@@ -1,5 +1,6 @@
 import type { StatementSync } from 'node:sqlite';
 import type { TaskEvent } from './types.ts';
+import { redactSecrets, redactText } from './redact.ts';
 import { detectSpawn, promptKey, promptsMatch, SPAWN_WINDOW_AFTER_MS, SPAWN_WINDOW_BEFORE_MS } from './spawn_link.ts';
 import {
   appendJsonArray,
@@ -104,7 +105,9 @@ export class SqliteEventsStore {
   }
 
   /** Tek olayın yazımı; çağıran tarafın açtığı işlem içinde çalışır. */
-  recordEventTx(event: TaskEvent, pid?: number): void {
+  recordEventTx(rawEvent: TaskEvent, pid?: number): void {
+    // Belgeler (ui.*) kullanıcının yayınladığı içeriktir ve sürüm karşılaştırması yapılır: olduğu gibi kalır
+    const event = rawEvent.type.startsWith('ui.') ? rawEvent : { ...rawEvent, data: redactSecrets(rawEvent.data) };
     let parentTaskId: string | null = event.parentTaskId || event.data?.parentTaskId || null;
     if (!parentTaskId) {
       const parentRow = this.getStmtGetParent().get(event.taskId) as any;
@@ -201,7 +204,9 @@ export class SqliteEventsStore {
 
         case 'message.delta':
           if (!TRUNC_MARKER_RE.test(assistantText)) {
-            assistantText = truncateText(assistantText + (event.data.text || ''), MAX_ASSISTANT_TEXT_BYTES);
+            // Anahtar iki parçaya bölünmüş gelebilir: birleşen metnin sonu yeniden süzülür
+            const joinAt = Math.max(0, assistantText.length - 400);
+            assistantText = truncateText(assistantText.slice(0, joinAt) + redactText(assistantText.slice(joinAt) + (event.data.text || '')), MAX_ASSISTANT_TEXT_BYTES);
           }
           break;
 

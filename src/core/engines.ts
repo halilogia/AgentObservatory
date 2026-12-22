@@ -14,7 +14,7 @@ export const TEAMS: Array<{ id: TeamId; color: string; labelKey: string }> = [
 ];
 
 export interface EngineDef {
-  id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline' | 'lmstudio' | 'copilot';
+  id: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline' | 'lmstudio';
   team: TeamId;
   label: string;
   color: string;
@@ -52,11 +52,6 @@ export const ENGINES: EngineDef[] = [
     note: 'engines.lmstudio.note',
     // Modeller çalışma anında yerel sunucudan okunur; sunucu kapalıysa bu yedek satır görünür ama motor "kurulu değil" sayılır.
     models: [{ id: '', label: 'LM Studio (yerel sunucu)', sub: 'models.local' }] },
-  // GitHub Copilot: Education/Pro hesapta yalnızca 'auto' modeli yanıt veriyor (API diğer modelleri reddediyor).
-  { id: 'copilot', team: 'siyah', label: 'GitHub Copilot', color: '#6E40C9', write: true, efforts: ['low', 'medium', 'high'],
-    models: [
-      { id: 'auto', label: 'Copilot Auto', sub: 'models.cliDefault' }
-    ] },
   // Kimlikler `agy models` çıktısındaki taban adlardır; çaba ayrı verilir (--effort).
   { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: true, efforts: ['low', 'medium', 'high'],
     note: 'engines.agy.note',

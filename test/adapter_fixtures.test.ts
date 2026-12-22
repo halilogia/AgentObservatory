@@ -90,8 +90,7 @@ console.log('✔ runner başarısızlık yolu: errorKind');
   console.log('✔ kota bitiş saati ayrıştırma');
 }
 
-// OpenCodeAdapter usage normalization + FreebuffAdapter tool.name + CodexAdapter turn_context/turn.failed + lease cleanup
-import { FreebuffAdapter } from '../src/adapters/freebuff_adapter.ts';
+// OpenCodeAdapter usage normalization + CodexAdapter turn_context/turn.failed + lease cleanup
 import { globalRepoLeaseManager } from '../src/runtime/repo_lease.ts';
 {
   const store = new EventStore({ sqliteStore: new SqliteStore(':memory:') });
@@ -109,14 +108,6 @@ import { globalRepoLeaseManager } from '../src/runtime/repo_lease.ts';
   assert.strictEqual(ocTask.usage.cachedTokens, 7);
   assert.strictEqual(ocTask.usage.reasoningTokens, 3);
 
-  const fb = new FreebuffAdapter();
-  const fbTid = 'task_fb_tool';
-  store.recordEvent(createEvent({ taskId: fbTid, agent: 'freebuff', type: 'task.started', data: { prompt: 'x' } }));
-  fb.handleStdoutLine(JSON.stringify({ type: 'tool_use', name: 'Read', input: { path: 'a.ts' } }), fbTid, store);
-  const fbInvoked = store.getEvents(fbTid).find((e) => e.type === 'tool.invoked')!;
-  assert.strictEqual((fbInvoked.data as any).name, 'Read');
-  assert.strictEqual((fbInvoked.data as any).tool, undefined);
-
   const cx = new CodexAdapter();
   const cxTid = 'task_cx_model';
   store.recordEvent(createEvent({ taskId: cxTid, agent: 'codex', type: 'task.started', data: { prompt: 'x', model: 'custom-model' } }));
@@ -128,7 +119,10 @@ import { globalRepoLeaseManager } from '../src/runtime/repo_lease.ts';
 
   const runner = new AgentRunner(store);
   const beforeLeases = globalRepoLeaseManager.repoStatus(process.cwd()).leases.length;
-  assert.throws(() => runner.startTask({ agent: 'freebuff', prompt: 'x', cwd: process.cwd(), repoLease: 'in_place' }));
+  const broken = new OpenCodeAdapter();
+  broken.buildCommand = () => { throw new Error('kurulamadı'); };
+  runner.registerAdapter(broken);
+  assert.throws(() => runner.startTask({ agent: 'opencode', prompt: 'x', cwd: process.cwd(), repoLease: 'in_place' }));
   assert.strictEqual(globalRepoLeaseManager.repoStatus(process.cwd()).leases.length, beforeLeases, 'buildCommand throw must release repoLease');
   console.log('✔ adapter normalization, codex turn_context/turn.failed, and lease cleanup');
 }

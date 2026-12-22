@@ -1,24 +1,9 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { BaseAdapter } from './base_adapter.ts';
 import type { BuiltCommand, CommandOptions } from './base_adapter.ts';
 import type { EventStore } from '../core/event_store.ts';
-import type { AgentCapability, AgentDescriptor } from '../core/mission_types.ts';
 import { createEvent } from '../core/types.ts';
 import { failureData } from '../core/failure.ts';
 import { resolveBinary, validateCwd } from '../core/paths.ts';
-
-function readCodexConfigModel(): string | null {
-  try {
-    const cfgPath = path.join(os.homedir(), '.codex', 'config.toml');
-    if (!fs.existsSync(cfgPath)) return null;
-    const match = fs.readFileSync(cfgPath, 'utf8').match(/^\s*model\s*=\s*["']([^"']+)["']/m);
-    return match?.[1] || null;
-  } catch {
-    return null;
-  }
-}
 
 /** Codex sunucu hatasını JSON metni olarak verir; kullanıcıya içindeki açıklama gösterilir. */
 function readableError(text: string): string {
@@ -32,50 +17,6 @@ export class CodexAdapter extends BaseAdapter {
 
   constructor() {
     super('codex');
-  }
-
-  override getCapabilities(): AgentCapability[] {
-    return [
-      'code.read',
-      'code.write',
-      'terminal.execute',
-      'git.inspect',
-      'git.modify',
-      'session.pause',
-      'approval.structured',
-      'diff.inspect',
-      'review.readonly',
-      'model.switch'
-    ];
-  }
-
-  override async probe(forceRefresh = false): Promise<AgentDescriptor> {
-    if (!forceRefresh && this.cachedDescriptor) {
-      return this.cachedDescriptor;
-    }
-    const info = this.probeBinary('codex');
-    const desc: AgentDescriptor = {
-      agent: 'codex',
-      displayName: 'OpenAI Codex CLI',
-      version: info.version,
-      executablePath: info.exePath,
-      isAvailable: info.isAvailable,
-      capabilities: this.getCapabilities(),
-      supportedControls: {
-        canPause: true,
-        canResume: true,
-        canInspectDiff: true,
-        supportsStructuredApproval: true,
-        supportsStreamingJson: true,
-        supportsModelSwitching: true
-      },
-      supportedModels: Array.from(new Set(
-        [readCodexConfigModel(), 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'o3'].filter(Boolean) as string[]
-      )),
-      probedAt: Date.now()
-    };
-    this.cachedDescriptor = desc;
-    return desc;
   }
 
   buildCommand(opts: CommandOptions): BuiltCommand {

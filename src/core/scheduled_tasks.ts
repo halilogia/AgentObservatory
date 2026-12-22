@@ -5,7 +5,7 @@ import { validateCwd } from './paths.ts';
 import { classifyFailure } from './failure.ts';
 import { notifyTaskDone } from '../mcp/task_notifier.ts';
 
-/** Arka planda iş yapabilen ajanlar (freebuff ve copilot başsız çalışmaz). */
+/** Zamanlanabilen ajanlar. */
 export const SCHEDULABLE_AGENTS = ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'lmstudio'] as const;
 
 export type ScheduleType = 'once' | 'weekly' | 'daily';

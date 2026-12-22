@@ -37,9 +37,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 | OpenCode (`opencode`) | Evet | Kapalı | Uygulanır | Evet |
 | Cline (`cline`) | Evet | Evet, otomatik onaylı | Uygulanır | Evet |
 | Command Code (`commandcode`) | Açık izin ister | Açık izin ister | Uygulanır | Evet |
-| GitHub Copilot (`copilot`) | - | - | - | Hayır. Açık izin olmadan başlamaz; bu izni terminal ve web de vermediği için bugün pratikte kullanılamıyor |
 | LM Studio (`lmstudio`) | Hayır, yalnız sohbet | Hayır | Zaten yazamaz | Evet |
-| Freebuff (`freebuff`) | - | - | - | Arka planda çalışmaz, hata döner |
 
 "Açık izin" = `dangerously_skip_permissions: true`. Varsayılan kapalıdır ve ajanın **bütün** onaylarını kaldırır.
 
@@ -117,9 +115,8 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 
 ## Bilinen eksikler
 
-- **Bağlanmamış kod:** Göreve göre en uygun ajanı kendisi seçen yönlendirici, "mission" planlayıcısı ve başarı istatistikleri kodda ve testlerde var, ama hiçbir komut veya MCP aracı bunları kullanmıyor. Ajanı iş veren seçer.
 - **Klasör sınırı yok:** Antigravity yazma kipinde verilen klasörün dışına da yazabilir.
-- **Gizli bilgi süzülmez:** İstemler ve araç girdileri olduğu gibi kaydedilir. Görev metnine şifre veya anahtar yazma.
+- **Gizli bilgi tam süzülmez:** Bilinen API anahtarı biçimleri ile `PASSWORD=...` benzeri değerler kayda `***` olarak geçer. Biçimi tanınmayan bir şifre düz metinde kalabilir; yine de görev metnine şifre yazma. Ajanların kendi geçmişi süzülmez.
 - **Kancayla izleme (Tier 2) yok:** Elle açılan oturumlar yalnızca kayıt dosyalarından izlenir.
 
 ## Veriler nerede?

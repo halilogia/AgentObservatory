@@ -45,7 +45,6 @@ Unify local AI coding CLI agents (`Claude Code`, `OpenAI Codex`, `Antigravity`, 
 | **OpenCode** | CLI (`run --format json`) | ✅ (shell off) | `run opencode`, live models via `opencode models` |
 | **Command Code** | CLI | ⚠️ plan mode | `run commandcode` |
 | **Cline** | CLI (`--json`) | ✅ | `run cline`, session resume via `--id` |
-| **Freebuff** | CLI | ❌ | Interactive only (headless rejected explicitly) |
 | **LM Studio** | Local HTTP (OpenAI-compatible) | ❌ read-only | `OBS_LMSTUDIO_URL` (default `http://127.0.0.1:1234/v1`) |
 
 ### Tetrad Multi-Agent Orchestration
@@ -114,11 +113,10 @@ AgentObservatory/
 │   ├── adapters/           # Engine adapters (Claude, Codex, Agy, OpenCode, Cline, LM Studio)
 │   ├── commands/           # CLI subcommands (serve, doctor, lease-gate, web bridge)
 │   ├── core/               # State machine, DAG scheduler, repo lease, worktree reconciler
-│   ├── features/           # Intelligent UI, mission contracts, specialists
+│   ├── features/           # Intelligent UI, specialists
 │   ├── ingest/             # Native stream, hook, and .jsonl file ingestion
 │   ├── mcp/                # MCP server & tool handlers
 │   ├── runtime/            # Direct runner & PTY process management
-│   ├── telemetry/          # Metrics, transcript & event normalization
 │   ├── ui/                 # TUI components & renderer
 │   ├── cli.ts              # TypeScript CLI router
 │   └── index.ts            # Library exports

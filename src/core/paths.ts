@@ -49,22 +49,11 @@ export function resolveBinary(name: string): string {
       path.join(home, 'AppData', 'Roaming', 'npm', 'opencode.cmd'),
       'opencode'
     ],
-    freebuff: [
-      path.join(home, 'AppData', 'Roaming', 'npm', 'freebuff.cmd'),
-      path.join(home, '.freebuff', 'bin', 'freebuff.exe'),
-      'freebuff'
-    ],
     cline: [
       path.join(home, 'AppData', 'Roaming', 'npm', 'cline.cmd'),
       path.join(home, '.cline', 'bin', 'cline.exe'),
       path.join(home, '.local', 'bin', 'cline'),
       'cline'
-    ],
-    copilot: [
-      // npm paketinin gerçek girişi: .cmd/.ps1 Node spawn'da EINVAL verir, bu yüzden loader.js doğrudan node ile çalıştırılır.
-      path.join(home, 'AppData', 'Roaming', 'npm', 'node_modules', '@github', 'copilot', 'npm-loader.js'),
-      path.join(home, 'AppData', 'Roaming', 'npm', 'copilot.exe'),
-      'copilot'
     ]
   };
 

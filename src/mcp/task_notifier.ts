@@ -112,7 +112,7 @@ export function registerTaskTools(server: any, globalRunner: any, globalSqlite: 
     'start_task',
     'Starts an agent task in the background and returns the taskId immediately. Use get_task or wait_task to check status.',
     {
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'lmstudio']).describe('The target CLI agent'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'lmstudio']).describe('The target CLI agent'),
       prompt: z.string().describe('Instruction or task prompt'),
       cwd: z.string().optional().describe('Optional working directory'),
       session_id: z.string().optional().describe('Optional session ID to resume'),

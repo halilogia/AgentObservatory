@@ -10,7 +10,7 @@ const cur = { engine: 'agy', model: 'gemini-4-hydrogen' };
 const NOW = 1e12;
 
 // takım meta bilgisi: her motorun takımı tanımlı, renk + dil anahtarı tek sabitte
-assert.deepStrictEqual(ENGINES.map((e) => [e.id, e.team]), [['claude', 'turuncu'], ['codex', 'kirmizi'], ['opencode', 'siyah'], ['commandcode', 'siyah'], ['cline', 'siyah'], ['lmstudio', 'siyah'], ['copilot', 'siyah'], ['agy', 'mavi']]);
+assert.deepStrictEqual(ENGINES.map((e) => [e.id, e.team]), [['claude', 'turuncu'], ['codex', 'kirmizi'], ['opencode', 'siyah'], ['commandcode', 'siyah'], ['cline', 'siyah'], ['lmstudio', 'siyah'], ['agy', 'mavi']]);
 for (const e of ENGINES) assert.ok(TEAMS.some((t) => t.id === e.team), 'bilinmeyen takım: ' + e.team);
 assert.ok(TEAMS.every((t) => /^#[0-9A-F]{6}$/i.test(t.color) && t.labelKey === 'team.' + t.id));
 

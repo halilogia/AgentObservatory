@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { resolveBinary } from '../core/paths.ts';
 import { classifyFailure } from '../core/failure.ts';
 
-const ENGINES = ['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'copilot'] as const;
+const ENGINES = ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline'] as const;
 
 const NPM_PACKAGES: Partial<Record<(typeof ENGINES)[number], string>> = {
   codex: '@openai/codex',
@@ -90,7 +90,7 @@ export async function runDoctor(args: string[]): Promise<void> {
 
   if (live) {
     const { globalRunner } = await import('../runtime/agent_runner.ts');
-    for (const name of found.filter((n) => ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'copilot'].includes(n))) {
+    for (const name of found) {
       const row = rows.find((r) => r[0] === name)!;
       try {
         const res = await globalRunner.runTask({

@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { TaskEvent, TaskSummary } from './types.ts';
-import type { Mission, MissionContract, TaskNode, AgentRun, TaskStatus } from './mission_types.ts';
 import { initSqliteSchema } from './sqlite_schema.ts';
 import {
   MAX_FIELD_BYTES,
@@ -15,7 +14,6 @@ import {
 } from './sqlite_helpers.ts';
 import { SqliteEventsStore } from './sqlite_events.ts';
 import { SqliteTasksStore } from './sqlite_tasks.ts';
-import { SqliteMissionsStore } from './sqlite_missions.ts';
 import {
   SqliteLeasesStore,
   canonicalRepoPath,
@@ -42,7 +40,7 @@ export {
 };
 
 /**
- * Thin facade over cohesive SQLite domain stores (events, tasks, missions, repo leases).
+ * Thin facade over cohesive SQLite domain stores (events, tasks, repo leases).
  */
 export class SqliteStore {
   private db: DatabaseSync;
@@ -50,7 +48,6 @@ export class SqliteStore {
   private stmts = new Map<string, StatementSync>();
   private readonly eventsStore: SqliteEventsStore;
   private readonly tasksStore: SqliteTasksStore;
-  private readonly missionsStore: SqliteMissionsStore;
   private readonly leasesStore: SqliteLeasesStore;
 
   private prep(sql: string): StatementSync {
@@ -85,7 +82,6 @@ export class SqliteStore {
 
     this.eventsStore = new SqliteEventsStore(ctx);
     this.tasksStore = new SqliteTasksStore(ctx, this.eventsStore);
-    this.missionsStore = new SqliteMissionsStore(ctx);
     this.leasesStore = new SqliteLeasesStore(ctx);
   }
 
@@ -219,60 +215,6 @@ export class SqliteStore {
 
   cancelTask(taskId: string, reason: string = 'Kullanıcı tarafından iptal edildi'): boolean {
     return this.tasksStore.cancelTask(taskId, reason);
-  }
-
-  // --- Mission Control & Adaptive Orchestrator Domain Methods ---
-
-  createMission(m: { id: string; title: string; status?: Mission['status']; mode: Mission['mode']; repoPath: string; createdAt?: number }): void {
-    this.missionsStore.createMission(m);
-  }
-
-  getMission(id: string): Mission | null {
-    return this.missionsStore.getMission(id);
-  }
-
-  updateMissionStatus(id: string, status: Mission['status'], completedAt?: number): void {
-    this.missionsStore.updateMissionStatus(id, status, completedAt);
-  }
-
-  listMissions(limit = 50): Mission[] {
-    return this.missionsStore.listMissions(limit);
-  }
-
-  createMissionContract(c: MissionContract): void {
-    this.missionsStore.createMissionContract(c);
-  }
-
-  getMissionContract(missionId: string): MissionContract | null {
-    return this.missionsStore.getMissionContract(missionId);
-  }
-
-  createMissionTask(t: TaskNode): void {
-    this.missionsStore.createMissionTask(t);
-  }
-
-  getMissionTask(id: string): TaskNode | null {
-    return this.missionsStore.getMissionTask(id);
-  }
-
-  updateMissionTaskStatus(id: string, status: TaskStatus, updates: Partial<TaskNode> = {}): void {
-    this.missionsStore.updateMissionTaskStatus(id, status, updates);
-  }
-
-  listMissionTasks(missionId: string): TaskNode[] {
-    return this.missionsStore.listMissionTasks(missionId);
-  }
-
-  createAgentRun(r: AgentRun): void {
-    this.missionsStore.createAgentRun(r);
-  }
-
-  heartbeatAgentRun(id: string, now = Date.now()): void {
-    this.missionsStore.heartbeatAgentRun(id, now);
-  }
-
-  completeAgentRun(id: string, status: AgentRun['status'], exitCode?: number, error?: string): void {
-    this.missionsStore.completeAgentRun(id, status, exitCode, error);
   }
 
   // --- Repo Leases ---

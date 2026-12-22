@@ -1,7 +1,7 @@
 # Agent Observatory - Agent Guidance
 
 ## Project Overview
-Agent Observatory is a multi-agent CLI harness and orchestration system supporting Claude Code, OpenAI Codex, Antigravity, OpenCode, Freebuff, and Command Code.
+Agent Observatory is a multi-agent CLI harness and orchestration system supporting Claude Code, OpenAI Codex, Antigravity, OpenCode, Command Code, Cline, and LM Studio.
 
 ## Commands
 - Çekirdek testleri: `npm test` · Web testleri: `npm run test:web` · Hepsi: `npm run check`

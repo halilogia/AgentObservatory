@@ -69,7 +69,7 @@ async function main(): Promise<void> {
     const prompt = rest.join(' ').trim();
 
     if (!agent || !prompt) {
-      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy|opencode|freebuff|commandcode|cline|lmstudio|copilot> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>"'));
+      console.error(paint('red', 'Kullanım: observatory run <claude|codex|agy|opencode|commandcode|cline|lmstudio> [--cwd <yol>] [--timeout <sn>] [--read-only] [--lease auto|in_place|worktree|read_only|off] -- "<prompt>"'));
       process.exit(1);
     }
 

@@ -17,7 +17,7 @@ import type { SkinId } from './skins.ts';
 import { inspectTask, paint as ansiPaint } from './tui.ts';
 import type { TaskEvent } from '../core/types.ts';
 
-const REPL_AGENTS = ['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline'];
+const REPL_AGENTS = ['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline'];
 export { REPL_AGENTS };
 const SKINS: SkinId[] = ['claude', 'codex', 'agy', 'opencode', 'lmstudio', 'generic'];
 const LEASE_MODES = ['auto', 'in_place', 'worktree', 'read_only', 'off'];

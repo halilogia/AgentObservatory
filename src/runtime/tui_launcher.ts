@@ -85,27 +85,6 @@ export function launchTuiWindow(): void {
   }
 }
 
-function isDisabled(): boolean {
-  // Otomatik TUI/pencere açma varsayılan olarak devre dışı (kullanıcı talebiyle kapatıldı).
-  // Yalnızca OBSERVATORY_AUTO_TUI === '1' açıkça tanımlanmışsa otomatik açılır.
-  if (process.env.OBSERVATORY_AUTO_TUI !== '1') return true;
-  if (process.env.OBSERVATORY_NO_AUTO_TUI === '1') return true;
-  if (process.env.NODE_ENV === 'test') return true;
-  if (process.platform !== 'win32') return true;
-  // Test suite entry points (npm test / test:integration) run files under test/
-  const entry = String(process.argv[1] || '').replace(/\\/g, '/');
-  if (/\/test\//.test(entry) || process.execArgv.includes('--test')) return true;
-  return false;
-}
-
-function isLockFresh(): boolean {
-  try {
-    return Date.now() - fs.statSync(LOCK_FILE).mtimeMs < DEBOUNCE_MS;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Opens the TUI monitor when a task starts, unless a watcher is already running
  * or was just spawned. Never throws, never blocks.

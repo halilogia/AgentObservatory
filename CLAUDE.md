@@ -1,7 +1,7 @@
 # Agent Observatory - Claude Code Guidance
 
 ## Project Overview
-Agent Observatory is a multi-agent CLI harness and orchestration system supporting Claude Code, OpenAI Codex, Antigravity, OpenCode, Freebuff, and Command Code.
+Agent Observatory is a multi-agent CLI harness and orchestration system supporting Claude Code, OpenAI Codex, Antigravity, OpenCode, Command Code, Cline, and LM Studio.
 
 ## Güncel durum
 - Programın bugünkü hali ve bütün özellikleri: `NASIL_CALISIR.md`. Kilometre taşları: `ROADMAP.md`, açık işler: `TASKS.md`.

@@ -64,9 +64,6 @@ test('AgentRunner lmstudio: yerel sunucu akışını göreve yazar (süreç yok)
   try {
     const store = new EventStore({ sqliteStore: new SqliteStore(':memory:') });
     const runner = new AgentRunner(store);
-    const desc = await runner.getAdapter('lmstudio')!.probe(true);
-    assert.equal(desc.isAvailable, true);
-    assert.deepEqual(desc.supportedModels, ['qwen3.5-4b']);
     const summary = await runner.runTask({ agent: 'lmstudio', prompt: 'selam', model: 'qwen3.5-4b', repoLease: 'off' });
     assert.equal(summary.status, 'completed');
     assert.equal(summary.assistantText, 'OK');

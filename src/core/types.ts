@@ -19,6 +19,7 @@ export type EventType =
   | 'task.failed'
   | 'task.cancelled';
 
+// 'freebuff' ve 'copilot' artık çalıştırılmaz; yalnız eski kayıtları okumak için durur
 export type AgentType = 'claude' | 'codex' | 'agy' | 'hermes' | 'ollama' | 'opencode' | 'freebuff' | 'commandcode' | 'cline' | 'lmstudio' | 'copilot';
 
 export type TaskTier = 1 | 2 | 3; // 1: Native Stream, 2: Hook/OTel, 3: File Fallback

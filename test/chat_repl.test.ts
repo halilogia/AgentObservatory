@@ -36,7 +36,7 @@ assert.strictEqual(parseState(['--skin', 'codex']).skin, 'codex');
 // 4. Ajan listesi REPL'de secilebilir olmali
 assert.ok(REPL_AGENTS.includes('claude'));
 assert.ok(REPL_AGENTS.includes('opencode'));
-assert.strictEqual(REPL_AGENTS.length, 7);
+assert.strictEqual(REPL_AGENTS.length, 6);
 
 // 5. Gecersiz timeout varsayilana duser
 assert.ok(parseState(['--timeout', 'abc']).timeoutSeconds > 0);

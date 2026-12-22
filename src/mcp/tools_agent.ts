@@ -7,7 +7,7 @@ import { launchInteractiveDesktopConsole, launchTuiWindow } from '../runtime/tui
 import { formatTaskReport } from './mcp_server_format.ts';
 
 interface ExecuteAgentOptions {
-  agent: 'claude' | 'codex' | 'agy' | 'opencode' | 'freebuff' | 'commandcode' | 'cline' | 'lmstudio';
+  agent: 'claude' | 'codex' | 'agy' | 'opencode' | 'commandcode' | 'cline' | 'lmstudio';
   prompt: string;
   cwd?: string;
   session_id?: string;
@@ -74,9 +74,9 @@ export function registerAgentTools(server: McpServer): void {
   // Tool 1: run_agent
   server.tool(
     'run_agent',
-    'Executes a task using a local CLI agent (claude, codex, agy, opencode, freebuff, commandcode) with real-time stream ingestion and session support.',
+    'Executes a task using a local CLI agent (claude, codex, agy, opencode, commandcode, cline, lmstudio) with real-time stream ingestion and session support.',
     {
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'lmstudio']).describe('The target CLI agent'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'lmstudio']).describe('The target CLI agent'),
       prompt: z.string().describe('Instruction or task prompt'),
       cwd: z.string().optional().describe('Optional working directory (validated)'),
       session_id: z.string().optional().describe('Optional session / thread ID to resume (multi-turn context)'),
@@ -118,7 +118,7 @@ export function registerAgentTools(server: McpServer): void {
     {
       limit: z.number().optional().default(10).describe('Maximum number of tasks to return (default: 10)'),
       active_only: z.boolean().optional().default(false).describe('Show only currently running tasks'),
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'lmstudio']).optional().describe('Filter by agent CLI'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'lmstudio']).optional().describe('Filter by agent CLI'),
       search: z.string().optional().describe('Search filter in prompt, task ID, or session ID')
     },
     async ({ limit, active_only, agent, search }) => {
@@ -145,7 +145,7 @@ export function registerAgentTools(server: McpServer): void {
     'Lists recent agent tasks and multi-turn sessions with full un-truncated session IDs for resumption.',
     {
       limit: z.number().optional().default(15).describe('Maximum number of sessions to return (default: 15)'),
-      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'freebuff', 'commandcode', 'cline', 'lmstudio']).optional().describe('Filter by agent CLI'),
+      agent: z.enum(['claude', 'codex', 'agy', 'opencode', 'commandcode', 'cline', 'lmstudio']).optional().describe('Filter by agent CLI'),
       search: z.string().optional().describe('Search filter in prompt, session ID, or task ID'),
       active_only: z.boolean().optional().default(false).describe('Show only running sessions')
     },
