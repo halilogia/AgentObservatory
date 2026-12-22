@@ -7,6 +7,7 @@ import { registerUiTools } from './tools_ui.ts';
 import { registerAgentTools } from './tools_agent.ts';
 import { registerWorktreeTools } from './tools_worktree.ts';
 import { registerAccountTools } from './tools_accounts.ts';
+import { registerScheduleTools } from './tools_schedule.ts';
 
 export { formatTaskReport } from './mcp_server_format.ts';
 
@@ -22,6 +23,7 @@ export async function startMcpServer(): Promise<void> {
   registerTaskTools(server, globalRunner, globalSqlite);
   registerWorktreeTools(server);
   registerAccountTools(server);
+  registerScheduleTools(server);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

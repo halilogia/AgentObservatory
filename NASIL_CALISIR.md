@@ -45,7 +45,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 
 ## Özellikler
 
-### 1. Ajanların birbirini kullanması: 21 MCP aracı
+### 1. Ajanların birbirini kullanması: 22 MCP aracı
 
 | Araç | Ne yapar |
 |---|---|
@@ -57,6 +57,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 | `open_agent_session` | Bir oturumu masaüstünde gerçek pencerede açar |
 | `launch_observatory_tui` | Canlı izleme penceresini açar |
 | `manage_accounts` | Birden çok Claude / Antigravity hesabını yönetir |
+| `schedule_task` | Başka bir ajana ileri bir saatte iş verir ("yarın 14:00", "her gün 09:00"), planları listeler, iptal eder |
 | `run_fleet` | Birbirine bağlı işleri Claude, Codex ve agy arasında paylaştırır (en çok 4'ü aynı anda), sonuçları ayrı bir birleştirme dalında toplar |
 | `repo_status`, `release_repo_lease` | Depoda kimin yazdığını gösterir / takılı kalan yazma hakkını bırakır |
 | `list_worktrees`, `accept_worktree`, `cleanup_worktree`, `reconcile_worktrees` | Ayrı çalışma kopyalarını listeler, test edip birleştirir, siler, yarım kalanları kurtarır |
@@ -66,7 +67,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 
 - **Tek yazar kuralı:** Aynı depoda ikinci bir ajan yazmak isterse ona otomatik ayrı kopya (worktree) açılır. İki ajan birbirinin dosyasını ezmez.
 - **Commit kapısı:** Kurulduğu depolarda, başka bir ajan yazarken commit ve push'u durdurur.
-- **Süre sınırı:** Görev 30 dakikada (terminalden `run` ile 5 dakikada) veya **3 dakika hiç çıktı gelmezse** kapatılır.
+- **Süre sınırı:** Görev 30 dakikada (terminalden `run` ile 5 dakikada) veya **10 dakika hiç çıktı gelmezse** kapatılır.
 - **Hesap yedeği:** Claude veya Antigravity hesabının kotası dolarsa ve kayıtlı başka hesap varsa iş onunla sürer.
 - **Hata türü:** Kota, giriş, model ve izin hataları birbirinden ayrılır.
 
@@ -93,7 +94,9 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 | `fix` | Yarım kalan çalışma kopyalarını kurtarıp temizler; önce `--dry-run` ile bak |
 | `lease-gate` | Commit kapısının durumu (`--status`) ve kurulumu (`--install`) |
 | `ingest` | Elle açılan oturumları kayda alır |
-| `daemon` | Zamanlanmış görevleri çalıştırır |
+| `schedule` | İleri saatte iş verir: `schedule add agy --at "yarın 14:00" --cwd <yol> -- "iş"`. Ayrıca `list`, `cancel` |
+| `cleanup` | Eski ayrıntı kayıtlarının ne kadar yer tuttuğunu gösterir; yalnız `--apply` ile siler. Görev özetleri kalır |
+| `daemon` | Windows'a kaydedilemeyen zamanlanmış görevleri çalıştırır |
 | `mcp` | Ajanların bağlandığı sunucu; genelde sen değil, ajan başlatır |
 | `serve` | Kayıtları HTTP ile başka programlara açar |
 | `web` | İsteğe bağlı web arayüzü |
@@ -107,7 +110,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 
 ### 6. Yalnızca belirli durumda işe yarayanlar
 
-- **Zamanlanmış görevler:** Yalnız web'den eklenir; `watch`, `daemon` veya web açıkken çalışır. **Bugün yalnız Claude için kullanılabilir** ve bütün onayları kapatarak çalıştırır. Antigravity ve OpenCode seçilirse iş yapılmaz ama "başarılı" yazılır; Codex için de geçersiz bir bayrak kullanılır.
+- **Zamanlanmış görevler:** Windows Görev Zamanlayıcı'ya kaydedilir, Observatory veya ajan kapalı olsa da saatinde başlar. Bilgisayar açık ve oturumun açılmış olmalı; kaçırılan görev bilgisayar açılınca başlar. Varsayılan olarak dosya yazabilir, izin isteyen kabuk komutları reddedilebilir.
 - **Otonom kuyruk:** Projede `data/autonomous_queue.json` ve `tools/autonomous_orchestrator.py` varsa çalışır.
 - **Tercih öğrenme (taste):** `~/.gemini/config/taste_worker.py` dosyasına bağlıdır.
 
@@ -115,7 +118,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 
 - **Bağlanmamış kod:** Göreve göre en uygun ajanı kendisi seçen yönlendirici, "mission" planlayıcısı ve başarı istatistikleri kodda ve testlerde var, ama hiçbir komut veya MCP aracı bunları kullanmıyor. Ajanı iş veren seçer.
 - **Klasör sınırı yok:** Antigravity yazma kipinde verilen klasörün dışına da yazabilir.
-- **Kayıt sürekli büyür:** Eski kayıtları silen bir özellik yok.
+- **Kayıt kendiliğinden küçülmez:** Arada bir `cleanup` çalıştırmak gerekir.
 - **Gizli bilgi süzülmez:** İstemler ve araç girdileri olduğu gibi kaydedilir. Görev metnine şifre veya anahtar yazma.
 - **Kancayla izleme (Tier 2) yok:** Elle açılan oturumlar yalnızca kayıt dosyalarından izlenir.
 
@@ -147,6 +150,8 @@ Claude Code'a eklemek için (diğer ajanlarda aynı komut MCP ayarına yazılır
 ```bash
 claude mcp add agent-observatory --scope user -- node --experimental-strip-types "<proje yolu>/src/cli.ts" mcp
 ```
+
+Bu bilgisayarda Claude Code, Codex ve Antigravity bağlı.
 
 Sonra ajana şöyle diyebilirsin: *"Bu klasörü Codex'e salt okunur incelet, sonucu bana özetle."*
 

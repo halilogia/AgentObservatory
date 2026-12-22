@@ -8,6 +8,8 @@ import { resolveClaudeSessionId, updateClaudeSessionId } from '../core/claude_se
 
 export class ClaudeAdapter extends BaseAdapter {
   private taskCwdMap: Map<string, string> = new Map();
+  /** Asıl hata nedeni stderr'de değil, akıştaki `result` olayındadır. */
+  private resultErrors: Map<string, string> = new Map();
 
   constructor() {
     super('claude');
@@ -102,11 +104,13 @@ export class ClaudeAdapter extends BaseAdapter {
 
   override cleanupTask(taskId: string): void {
     this.taskCwdMap.delete(taskId);
+    this.resultErrors.delete(taskId);
   }
 
   override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
+    const reason = [this.resultErrors.get(taskId), stderr.trim()].filter(Boolean).join('\n');
     this.cleanupTask(taskId);
-    super.handleExit(code, taskId, store, stderr);
+    super.handleExit(code, taskId, store, reason);
   }
 
   handleStdoutLine(line: string, taskId: string, store: EventStore): void {
@@ -222,6 +226,10 @@ export class ClaudeAdapter extends BaseAdapter {
         }
       }
     } else if (etype === 'result') {
+      if (event.is_error) {
+        const reason = event.result || (Array.isArray(event.errors) && event.errors.join('\n')) || event.subtype;
+        if (reason) this.resultErrors.set(taskId, String(reason));
+      }
       const usage = event.usage || {};
       store.recordEvent(createEvent({
         taskId,

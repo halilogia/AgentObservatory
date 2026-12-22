@@ -30,10 +30,8 @@
 
 ## Bilinen eksikler (2026-12-22)
 
-- [ ] Eski olayları silen saklama süresi (veritabanı sürekli büyüyor).
 - [ ] Bağlanmamış orkestratör kodu: `direct_runner`, `dag_scheduler`, `state_machine`, `metrics` ya bir araca bağlanacak ya kaldırılacak.
 - [ ] Copilot: açık izin hiçbir giriş noktasından verilemediği için kullanılamıyor.
-- [ ] Zamanlayıcı agy/OpenCode işini çalıştırmadan "başarılı" yazıyor (`runSingleTurn`); `AgentRunner` üzerinden çalışmalı ve MCP aracıyla eklenebilmeli.
 
 ## Sıradaki (v2.0 adayları)
 

@@ -7,6 +7,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Zamanlayıcı (2026-12-22):** Bütün ajanlar artık gerçek koşucudan geçer; önceden Antigravity ve OpenCode işi yapılmadan "başarılı" yazılıyor, Codex geçersiz bayrakla düşüyordu. Görevler Windows Görev Zamanlayıcı'ya kaydedilir. Yeni `schedule_task` MCP aracı ve `schedule` komutu. Aynı görev iki süreçte birden çalışmaz, yarıda kalan görev işaretlenir. Zamanlanan Claude görevleri artık bütün onayları varsayılan olarak kapatmaz.
+- **Kayıt temizliği:** `cleanup` eski ayrıntı olaylarını gösterir, `--apply` ile siler.
+- **Sessiz görevler:** Hareketsizlik sınırı 3 dakikadan 10 dakikaya çıktı; süreci yaşayan görev 5 dakikada kapanmış sayılmaz.
+- **Hata nedenleri:** Claude'un asıl hatası yazılır, stdin uyarısı ve 3 saniyelik bekleme kalktı. Codex'in ölümcül olmayan uyarıları görevi başarısız yapmaz.
+- **Yeni ikon:** `icon.svg` ve `icon.ico`.
+
 - **Tek dosyalık rehber (2026-12-22):** `NASIL_CALISIR.md` programın nasıl çalıştığını, bütün özellikleri ve bilinen eksikleri anlatır; `test/guide_sync.test.ts` yeni araç ve komutların rehbere yazılmasını zorunlu kılar. README, ARCHITECTURE, ROADMAP, TASKS, KNOWLEDGE, CLAUDE/AGENTS ve wiki'deki eskimiş bilgiler (Tier 2 iddiası, dosya envanteri, eski yollar ve modeller) düzeltildi.
 
 - **Ajanlar arası kullanım düzeltmeleri (2026-12-22):** agy 1.6.1 ile canlı denendi.

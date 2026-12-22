@@ -228,6 +228,12 @@ async function main(): Promise<void> {
     startSchedulerDaemon();
     // Keep process alive indefinitely
     setInterval(() => {}, 60000);
+  } else if (command === 'schedule') {
+    const { runSchedule } = await import('./commands/schedule.ts');
+    process.exit(await runSchedule(args.slice(1)));
+  } else if (command === 'cleanup') {
+    const { runCleanup } = await import('./commands/cleanup.ts');
+    process.exit(runCleanup(args.slice(1)));
   } else if (command === 'fix' || command === 'reconcile') {
     const isDryRun = args.includes('--dry-run');
     const isForce = args.includes('--force');
@@ -329,6 +335,8 @@ async function main(): Promise<void> {
     console.log('  node --experimental-strip-types src/cli.ts doctor [--live]        - Kurulu ajanları ve (--live) gerçek yanıtı denetler');
     console.log('  node --experimental-strip-types src/cli.ts serve [--port 8787]     - Olayları HTTP + SSE ile yayınlar');
     console.log('  node --experimental-strip-types src/cli.ts daemon                  - Zamanlanmış görev arka plan zamanlayıcısını başlatır (alias: scheduler)');
+    console.log('  node --experimental-strip-types src/cli.ts schedule <list|add|cancel> - Ajana ileri saatte iş verir (Windows Görev Zamanlayıcı ile kalıcı)');
+    console.log('  node --experimental-strip-types src/cli.ts cleanup [--days 30] [--apply] - Eski ayrıntı kayıtlarını gösterir, --apply ile siler');
     console.log('  node --experimental-strip-types src/cli.ts accounts <list|save|switch|clear|remove> [agy|claude] [ad] - Çoklu hesap havuzu ve kota failover yönetimi');
     console.log('  node --experimental-strip-types src/cli.ts lease-gate [--status|--install] [--repo <yol>] - Commit/push anında repo lease kapısı (ham ajan çakışmalarını da kapsar)');
   }

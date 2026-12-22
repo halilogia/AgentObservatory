@@ -97,7 +97,7 @@ export class AgentRunner {
       cwd,
       sessionId = null,
       timeoutSeconds = 1800,
-      inactivityTimeoutSeconds = 180
+      inactivityTimeoutSeconds = 600
     } = options;
 
     const adapter = this.getAdapter(agent);
@@ -197,7 +197,8 @@ export class AgentRunner {
       }
 
       // Close stdin for non-interactive adapters so CLIs do not hang waiting for EOF.
-      if (adapter.name !== 'claude') child.stdin?.end();
+      // Claude da dahil: `-p` kipinde stdin onay kanalı değildir, açık kalırsa 3 sn bekleyip uyarı basar.
+      child.stdin?.end();
 
       const defaultModel = adapter.name === 'codex'
         ? (process.env.CODEX_DEFAULT_MODEL || 'gpt-6-astra')

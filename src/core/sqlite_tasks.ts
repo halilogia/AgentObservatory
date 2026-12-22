@@ -79,7 +79,9 @@ export class SqliteTasksStore {
           try { process.kill(row.pid, 0); }
           catch (err) { exited = (err as NodeJS.ErrnoException).code === 'ESRCH'; }
         }
-        if (!exited && now - row.last_event <= maxAgeMs) continue;
+        // Süreci yaşayan görev sessizce düşünüyor olabilir; koşucunun 10 dk'lık sınırından önce kapatma
+        const alive = !exited && row.pid > 0;
+        if (!exited && now - row.last_event <= (alive ? Math.max(maxAgeMs, 900000) : maxAgeMs)) continue;
         this.events.recordEventTx({
           id: `evt_reap_${row.task_id}_${now}`, taskId: row.task_id,
           sessionId: row.session_id, agent: row.agent, tier: 1,

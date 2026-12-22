@@ -20,9 +20,15 @@ function readCodexConfigModel(): string | null {
   }
 }
 
+/** Codex sunucu hatasını JSON metni olarak verir; kullanıcıya içindeki açıklama gösterilir. */
+function readableError(text: string): string {
+  try { return JSON.parse(text)?.error?.message || text; } catch { return text; }
+}
+
 export class CodexAdapter extends BaseAdapter {
   // Task-level session isolation to prevent cross-task collision in parallel runs
   private taskSessions: Map<string, string> = new Map();
+  private itemErrors: Map<string, string> = new Map();
 
   constructor() {
     super('codex');
@@ -196,18 +202,11 @@ export class CodexAdapter extends BaseAdapter {
           }
         }));
       } else if (itype === 'error' || itype === 'error_message') {
-        const err = item.message || JSON.stringify(item);
-        store.recordEvent(createEvent({
-          taskId,
-          sessionId: currentSession,
-          agent: 'codex',
-          tier: 1,
-          type: 'task.failed',
-          data: failureData(err)
-        }));
+        // Öğe düzeyindeki hata ölümcül değildir (ör. "Model metadata not found" uyarısı); süreç hatayla kapanırsa neden olarak yazılır
+        this.itemErrors.set(taskId, item.message || JSON.stringify(item));
       }
     } else if (dtype === 'turn.failed') {
-      const err = (event.error && event.error.message) || event.reason || 'Codex turn failed';
+      const err = readableError((event.error && event.error.message) || event.reason || 'Codex turn failed');
       store.recordEvent(createEvent({
         taskId,
         sessionId: currentSession,
@@ -238,10 +237,11 @@ export class CodexAdapter extends BaseAdapter {
 
   override cleanupTask(taskId: string): void {
     this.taskSessions.delete(taskId);
+    this.itemErrors.delete(taskId);
   }
 
   override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
-    super.handleExit(code, taskId, store, stderr);
+    super.handleExit(code, taskId, store, [this.itemErrors.get(taskId), stderr.trim()].filter(Boolean).join('\n'));
     this.cleanupTask(taskId);
   }
 }
