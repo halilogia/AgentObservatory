@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Agent Observatory</title>
+  <rect width="256" height="256" rx="56" fill="#0E1116"/>
+  <path d="M40 152a80 80 0 0 1 160 0z" fill="#F4F5F2"/>
+  <path d="M96 180 196 63" stroke="#0E1116" stroke-width="28"/>
+  <path d="M56 164h128v36a8 8 0 0 1-8 8H64a8 8 0 0 1-8-8z" fill="#F4F5F2"/>
+  <circle cx="204" cy="56" r="19" fill="#6CC9BD"/>
+</svg>
