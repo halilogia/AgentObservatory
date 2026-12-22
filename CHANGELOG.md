@@ -8,7 +8,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 ## [Unreleased]
 
 - **Zamanlayıcı (2026-12-22):** Bütün ajanlar artık gerçek koşucudan geçer; önceden Antigravity ve OpenCode işi yapılmadan "başarılı" yazılıyor, Codex geçersiz bayrakla düşüyordu. Görevler Windows Görev Zamanlayıcı'ya kaydedilir. Yeni `schedule_task` MCP aracı ve `schedule` komutu. Aynı görev iki süreçte birden çalışmaz, yarıda kalan görev işaretlenir. Zamanlanan Claude görevleri artık bütün onayları varsayılan olarak kapatmaz.
-- **Kayıt temizliği:** `cleanup` eski ayrıntı olaylarını gösterir, `--apply` ile siler.
+- **Kayıt temizliği:** `cleanup` eski ayrıntı olaylarını gösterir, `--apply` ile siler. 30 günden eskiler ayrıca günde bir kez otomatik silinir.
 - **Sessiz görevler:** Hareketsizlik sınırı 3 dakikadan 10 dakikaya çıktı; süreci yaşayan görev 5 dakikada kapanmış sayılmaz.
 - **Hata nedenleri:** Claude'un asıl hatası yazılır, stdin uyarısı ve 3 saniyelik bekleme kalktı. Codex'in ölümcül olmayan uyarıları görevi başarısız yapmaz.
 - **Yeni ikon:** `icon.svg` ve `icon.ico`.

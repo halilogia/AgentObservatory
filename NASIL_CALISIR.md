@@ -77,6 +77,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 - Elle açtığın Claude, Codex, OpenCode, Antigravity, Command Code ve Cline oturumları da kayıt dosyalarından okunur.
 - Bir ajanın başka bir ajanı çağırması alt görev olarak gösterilir.
 - Oturumlara okunur başlıklar verilir.
+- 30 günden eski adım ayrıntıları günde bir kez otomatik silinir; görev listesi, istekler ve son yanıtlar kalır. Temizlik `mcp`, `watch`, `tree`, `daemon` veya `web` açılınca arka planda başlar.
 
 ### 4. Terminal komutları
 
@@ -95,7 +96,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 | `lease-gate` | Commit kapısının durumu (`--status`) ve kurulumu (`--install`) |
 | `ingest` | Elle açılan oturumları kayda alır |
 | `schedule` | İleri saatte iş verir: `schedule add agy --at "yarın 14:00" --cwd <yol> -- "iş"`. Ayrıca `list`, `cancel` |
-| `cleanup` | Eski ayrıntı kayıtlarının ne kadar yer tuttuğunu gösterir; yalnız `--apply` ile siler. Görev özetleri kalır |
+| `cleanup` | Eski ayrıntı kayıtlarının ne kadar yer tuttuğunu gösterir; `--apply` ile siler ve dosyayı küçültür. Görev özetleri kalır |
 | `daemon` | Windows'a kaydedilemeyen zamanlanmış görevleri çalıştırır |
 | `mcp` | Ajanların bağlandığı sunucu; genelde sen değil, ajan başlatır |
 | `serve` | Kayıtları HTTP ile başka programlara açar |
@@ -118,7 +119,6 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 
 - **Bağlanmamış kod:** Göreve göre en uygun ajanı kendisi seçen yönlendirici, "mission" planlayıcısı ve başarı istatistikleri kodda ve testlerde var, ama hiçbir komut veya MCP aracı bunları kullanmıyor. Ajanı iş veren seçer.
 - **Klasör sınırı yok:** Antigravity yazma kipinde verilen klasörün dışına da yazabilir.
-- **Kayıt kendiliğinden küçülmez:** Arada bir `cleanup` çalıştırmak gerekir.
 - **Gizli bilgi süzülmez:** İstemler ve araç girdileri olduğu gibi kaydedilir. Görev metnine şifre veya anahtar yazma.
 - **Kancayla izleme (Tier 2) yok:** Elle açılan oturumlar yalnızca kayıt dosyalarından izlenir.
 

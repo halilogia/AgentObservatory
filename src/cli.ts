@@ -42,6 +42,9 @@ function startPickerInput(): void {
 }
 
 async function main(): Promise<void> {
+  if (['mcp', 'watch', 'tree', 'daemon', 'web'].includes(command)) {
+    (await import('./commands/cleanup.ts')).startAutoCleanup();
+  }
   if (command === 'run') {
     const agent = args[1];
     const rest = args.slice(2);

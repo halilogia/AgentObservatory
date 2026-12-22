@@ -1,5 +1,6 @@
 // Eski ayrıntı olaylarını siler. Görev özetleri, yanıtlar, token sayıları ve yayınlanan belgeler kalır.
 import { DatabaseSync } from 'node:sqlite';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +21,38 @@ export function deleteOldEvents(db: DatabaseSync, before: number, batch = 5000):
     const n = Number(del.run(before).changes);
     total += n;
     if (n < batch) return total;
+  }
+}
+
+const DAY = 86400000;
+
+/** Günde bir kez true döner ve damgayı yeniler; aynı gün açılan diğer oturumlar tekrar temizlemez. */
+export function cleanupDue(stamp: string, now = Date.now()): boolean {
+  try {
+    if (now - fs.statSync(stamp).mtimeMs < DAY) return false;
+  } catch {
+    // İlk çalıştırma: damga yok
+  }
+  fs.mkdirSync(path.dirname(stamp), { recursive: true });
+  fs.writeFileSync(stamp, new Date(now).toISOString());
+  return true;
+}
+
+/**
+ * 30 günden eski ayrıntıları ayrı süreçte siler, açılışı bekletmez. Dosya küçültülmez (VACUUM açık ekranların
+ * olay sırasını bozar); boşalan yer yeni kayıtlarda kullanıldığı için dosya büyümeyi bırakır.
+ */
+export function startAutoCleanup(): void {
+  // Özel veritabanı (testler) kullanıcının kaydı değildir
+  if (process.env.OBSERVATORY_DB || process.env.NODE_ENV === 'test') return;
+  try {
+    if (!cleanupDue(path.join(os.homedir(), '.observatory', 'last_cleanup'))) return;
+    const entry = path.resolve(import.meta.dirname, '..', 'cli.ts');
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', entry, 'cleanup', '--apply', '--no-shrink'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => undefined);
+    child.unref();
+  } catch {
+    // Temizlik yapılamazsa asıl komut yine çalışmalı
   }
 }
 
@@ -50,6 +83,7 @@ export function runCleanup(argv: string[]): number {
       return 0;
     }
     console.log(`Silinen olay: ${deleteOldEvents(db, before).toLocaleString('tr-TR')}`);
+    if (argv.includes('--no-shrink')) return 0;
     try {
       db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
       console.log(`Yeni boyut: ${mb(fs.statSync(file).size)}. Açık Observatory pencerelerini ve ajan oturumlarını yeniden başlat.`);

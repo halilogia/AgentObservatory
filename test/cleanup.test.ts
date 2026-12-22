@@ -1,7 +1,10 @@
 // Temizlik yalnız eski ayrıntıyı siler: özetler, belgeler, yeni ve çalışan görevler kalır.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { deleteOldEvents, previewCleanup } from '../src/commands/cleanup.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { cleanupDue, deleteOldEvents, previewCleanup } from '../src/commands/cleanup.ts';
 import { initSqliteSchema } from '../src/core/sqlite_schema.ts';
 
 const db = new DatabaseSync(':memory:');
@@ -20,4 +23,9 @@ assert.deepEqual(previewCleanup(db, 100), { events: 7, bytes: 14 });
 assert.equal(deleteOldEvents(db, 100, 3), 7);
 assert.deepEqual(db.prepare('SELECT id FROM events ORDER BY id').all().map((r: any) => r.id), ['basla', 'belge', 'canli', 'yeni']);
 assert.equal((db.prepare('SELECT COUNT(*) AS n FROM tasks').get() as any).n, 2);
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-clean-'));
+const stamp = path.join(dir, 's');
+assert.deepEqual([cleanupDue(stamp), cleanupDue(stamp), cleanupDue(stamp, Date.now() + 90000000)], [true, false, true]);
+fs.rmSync(dir, { recursive: true, force: true });
 console.log('cleanup OK');
