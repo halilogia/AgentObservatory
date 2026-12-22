@@ -11,13 +11,13 @@
 | :--- | :--- |
 | Sürüm | `1.0.0-rc.1` |
 | Aşama | v1.0 + v1.1 tamamlandı, rc sertleştirme |
-| Doğrulama | `npm run typecheck` + `npm test` (70 test dosyası) |
+| Doğrulama | `npm run check` (tip kontrolü, çekirdek ve web testleri) |
 
 ---
 
 ## Devam eden (rc sertleştirme)
 
-- [x] Test zincirini tek komutta yeşil tutmak: `npm test` her adaptör, web
+- [x] Test zincirini tek komutta yeşil tutmak: `npm run check` her adaptör, web
       rotası ve MCP sözleşmesini kapsıyor; kırılan dosya ayrı ayrı değil,
       zincirin tamamı üzerinden doğrulanır.
 - [ ] Intelligent UI sözleşmesini dondurmak: `ui`, `ui_patch`, `ui_read`,
@@ -25,8 +25,15 @@
       korunuyor.
 - [ ] Web arayüzünde açık/koyu tema paritesi ve `prefers-reduced-motion`
       davranışının `DESIGN.md` ile uyumu.
-- [ ] README araç tablosunun DSL sözleşmesiyle hizalanması (`ui_publish` /
+- [x] README araç tablosunun DSL sözleşmesiyle hizalanması (`ui_publish` /
       `ui_update` kaldırıldı; `docs/intelligent-ui.md` esas alınır).
+
+## Bilinen eksikler (2026-12-22)
+
+- [ ] Eski olayları silen saklama süresi (veritabanı sürekli büyüyor).
+- [ ] Bağlanmamış orkestratör kodu: `direct_runner`, `dag_scheduler`, `state_machine`, `metrics` ya bir araca bağlanacak ya kaldırılacak.
+- [ ] Copilot: açık izin hiçbir giriş noktasından verilemediği için kullanılamıyor.
+- [ ] Zamanlanmış görev ekleme yalnız web'den yapılabiliyor.
 
 ## Sıradaki (v2.0 adayları)
 
@@ -43,7 +50,7 @@
 1. Davranış kodu `src/` altında, tip hatası yok (`npm run typecheck`).
 2. Yeni davranış için test var ve `npm test` zincirine eklendi.
 3. Kullanıcıya görünen değişiklik `CHANGELOG.md` → `## [Unreleased]`.
-4. Mimari dosya/dizin değiştiyse `ARCHITECTURE.md` envanteri ve
+4. Mimari dosya/dizin değiştiyse `NASIL_CALISIR.md` ve
    `AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.pdf` güncellendi.
 5. Görsel değişiklik `DESIGN.md` tokenlarıyla yapıldı; yeni hex eklenmedi.
 

@@ -91,21 +91,9 @@ interface TaskEvent {
 2. **Kör Uçuş Yasağı:** Hiçbir CLI görevi arka planda takılı bırakılamaz; her görevin kesin zaman aşımı (timeout) ve iptal mekanizması (`AbortController`) vardır.
 3. **Abonelik & Yetki İzolasyonu:** Asla yerel OAuth kimlik bilgileri API anahtarına dönüştürülmeye çalışılmaz; CLI'ların yerel yetki modelleri korunur.
 
-<!-- ARCH-AUTO:START (tools/generate_architecture.py --sync; elle düzenlemeyin) -->
-## Source inventory
+## 4. Güncel yapı
 
-- Source files: **176**; non-empty LOC: **27961**
-- Test files: **52**
+Klasörlerin görevleri ve özelliklerin güncel listesi: [NASIL_CALISIR.md](NASIL_CALISIR.md). Dosya sayısı gibi elle eskiyen envanterler burada tutulmaz.
 
-| Directory | Files | LOC |
-|---|---:|---:|
-| archive | 2 | 407 |
-| bin | 1 | 14 |
-| nexus_ai_office | 46 | 8657 |
-| scripts | 1 | 105 |
-| src | 50 | 9003 |
-| test | 50 | 3663 |
-| tmp | 1 | 28 |
-| updates-dashboard | 2 | 189 |
-| web | 23 | 5895 |
-<!-- ARCH-AUTO:END -->
+* **Web isteğe bağlı bir modüldür:** `web/` çekirdeği kullanır, `src/` web'i import etmez. Tek kapı `src/commands/web_bridge.ts`; sınırı `test/web_boundary.test.ts` korur.
+* **Tier 2 (kanca) uygulanmadı:** Diyagramdaki T2 bir tasarım hedefidir. Bugün Tier 1 ve Tier 3 çalışır.

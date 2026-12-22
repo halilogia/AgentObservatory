@@ -7,6 +7,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Tek dosyalık rehber (2026-12-22):** `NASIL_CALISIR.md` programın nasıl çalıştığını, bütün özellikleri ve bilinen eksikleri anlatır; `test/guide_sync.test.ts` yeni araç ve komutların rehbere yazılmasını zorunlu kılar. README, ARCHITECTURE, ROADMAP, TASKS, KNOWLEDGE, CLAUDE/AGENTS ve wiki'deki eskimiş bilgiler (Tier 2 iddiası, dosya envanteri, eski yollar ve modeller) düzeltildi.
+
 - **Ajanlar arası kullanım düzeltmeleri (2026-12-22):** agy 1.6.1 ile canlı denendi.
   - **Salt okunur gerçekten salt okunur:** `read-only` istek Antigravity'de (`--mode plan`) ve Claude'da (`--permission-mode plan`) uygulanıyor; önceden yok sayılıyordu.
   - **Antigravity yazması:** `--mode accept-edits` ile dosya düzenler, kabuk komutu için açık izin gerekir. İzin yüzünden boş biten görev artık "başarılı" görünmez. `write_file`/`sed_file` raporda değişen dosya olarak yer alır.

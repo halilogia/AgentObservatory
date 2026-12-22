@@ -18,19 +18,20 @@ Unify local AI coding CLI agents (`Claude Code`, `OpenAI Codex`, `Antigravity`, 
 
 ---
 
+> 🇹🇷 **Türkçe, tek dosyalık rehber:** [NASIL_CALISIR.md](NASIL_CALISIR.md)
+
 ## ✨ Overview & Features
 
-- **3-Tier Event-First Observation:**
+- **Event-First Observation:**
   - **Tier 1 — Native Event Stream:** Direct CLI `stdio` (`stream-json` / JSON-RPC) for tasks launched by Observatory.
-  - **Tier 2 — Hooks & Telemetry:** HTTP/IPC hooks (`PostToolUse`, `SessionStart`) for independent external terminal sessions.
-  - **Tier 3 — File Watcher Fallback:** Local disk `.jsonl` session scanner for background sessions without hooks or streams.
+  - **Tier 3 — File Watcher Fallback:** Local disk `.jsonl` session scanner for sessions started outside Observatory (Tier 2 hooks are not implemented).
 - **Full-Screen Interactive TUI (`chat`) & Telemetry Watcher (`watch`):**
   - Persistent `sessionId` per thread, command palette (`/agent`, `/model`, `/effort`, `/cwd`, `/lease`, `/new`, `/sessions`, `/inspect`, `/help`, `/quit`), and keyboard shortcuts (`Ctrl+K` model, `Ctrl+A` agent, `Ctrl+E` effort, `Esc` cancel).
   - Supports `--repl` line mode and read-only transcript inspection (`chat <taskId|latest>`).
 - **Web Office HUD & In-Browser PTY (`web`):**
   - Real TTY attached to the same session via `node-pty` / ConPTY and `@xterm/xterm` (`127.0.0.1` by default with token & Origin checks; toggleable via `OBS_TERMINAL=0|remote`).
 - **Intelligent UI over MCP:**
-  - Connected agents can publish interactive cards, tables, charts, forms, and SVG diagrams (`ui_publish`, `ui_update`, `ui_patch`, `ui_read`, `ui_delete`) and resume with full session permissions upon form submission.
+  - Connected agents can publish interactive cards, tables, charts, forms, and SVG diagrams (`ui`, `ui_patch`, `ui_read`, `ui_delete`) and resume with full session permissions upon form submission.
 - **Multi-Agent Orchestration & Worktree Isolation:**
   - DAG task scheduling, repo lease gates, and Git worktree reconciliation (`--lease worktree`).
 
@@ -134,6 +135,7 @@ AgentObservatory/
 
 ## 📚 Documentation & License
 
+- [NASIL_CALISIR.md](NASIL_CALISIR.md) — How it works and every feature, in one file (Turkish)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Event model, layers & separation of concerns
 - [DESIGN.md](DESIGN.md) — Visual design system
 - [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [TASKS.md](TASKS.md) · [KNOWLEDGE.md](KNOWLEDGE.md)

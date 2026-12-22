@@ -4,6 +4,8 @@ Agent Observatory, yerel yapay zekâ CLI ajanlarını (Claude Code, Codex, Antig
 
 Benzetme: şantiyedeki kamera ve kayıt cihazı. Ustalar (ajanlar) işini yapar; kamera (Observatory) kimin ne zaman ne yaptığını kaydeder ve canlı gösterir.
 
+**Buradan başla:** [NASIL_CALISIR.md](../../NASIL_CALISIR.md) programı ve bütün özelliklerini tek dosyada anlatır. Aşağıdaki sayfalar ayrıntı içindir.
+
 ## Sayfalar
 
 | # | Sayfa | Ne öğrenirsin |
@@ -22,10 +24,10 @@ Benzetme: şantiyedeki kamera ve kayıt cihazı. Ustalar (ajanlar) işini yapar;
 | 12 | [Elle başlatılan oturumlar](12-elle-baslatilan-oturumlar.md) | `observatory ingest`: terminalde elle açılan oturumları da kaydetme |
 | 13 | [Sohbet arayüzü (web)](13-sohbet-arayuzu-web.md) | `observatory web`: model seçicili sohbet sayfası (Claude Code, Codex, OpenCode, agy) |
 | 14 | [Telefondan erişim](14-telefondan-erisim.md) | Tailscale ile telefondan sohbet; CLI bilgisayarda çalışır; eşleştirme kodu, cihaz çerezi, yazma izni |
-| 15 | [Görsel yanıtlar (Intelligent UI)](15-gorsel-yanitlar.md) | `ui_publish` / `ui_update` / `ui_patch` / `ui_read` / `ui_delete`; bloklar, form devamı, diyagram, güvenlik |
+| 15 | [Görsel yanıtlar (Intelligent UI)](15-gorsel-yanitlar.md) | `ui` / `ui_patch` / `ui_read` / `ui_delete`; bloklar, form devamı, diyagram, güvenlik |
 | 16 | [Otonom görev döngüsü](16-otonom-gorev-dongusu.md) | `autonomous_queue`: TUI [A] ekranı, Web HUD sekmesi, REST API, kesintisiz zincirleme kilometre taşları |
 
 ## Tek cümlede
 Bir ajanı başlat → çıktısını satır satır oku → ortak "olay" biçimine çevir → SQLite dosyasına yaz → ekran, MCP ve 3D aynı dosyadan oku.
 
-> Not: Bu wiki 2026-11-03 tarihli kod durumuna göre yazıldı. Örnekler gerçek çalıştırmalardan alındı.
+> Not: Bu wiki 2026-11-03 tarihli kod durumuna göre yazıldı; 1-4. ve 6. sayfalar 2026-12-22'de gözden geçirildi. Çelişki olursa `NASIL_CALISIR.md` geçerlidir. Örnekler gerçek çalıştırmalardan alındı.

@@ -14,7 +14,7 @@ Bu doküman, projenin ana sürüm kilometre taşlarını ve uzun vadeli vizyonun
 ### 🛰️ v1.1.0 (Mission Control & Çoklu Ajan) - [Tamamlandı]
 - [x] Web gösterge paneli, SSE canlı akışı, mobil QR eşleştirme ve AI ofis simülasyonu.
 - [x] Temel domain modelleri (Mission, MissionContract, TaskNode, AgentRun) ve kalıcılık şeması.
-- [x] Adaptive Mission Orchestrator (Yetenek tabanlı yönlendirme, direct runner ve deterministik DAG scheduler).
+- [x] Adaptive Mission Orchestrator (Yetenek tabanlı yönlendirme, direct runner ve deterministik DAG scheduler). *Not (2026-12-22): kod ve testler var, ama hiçbir komut veya MCP aracına bağlı değil.*
 - [x] Git Worktree izolasyonu ve otomatik Acceptance Gate (İzole çalışma ve temiz merge).
 - [x] Mission Control Web Arayüzü (Mission Composer, canlı DAG ağacı, Agent Fleet, sekmeli Git Diff paneli).
 - [x] Telemetri & Akıllı Yönlendirme (p50/p95, başarı oranı, routing skoru).

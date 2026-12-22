@@ -41,7 +41,7 @@ yazılır; sunucu Zod ile doğrular ve tam belge olarak saklar. Renderer
   asenkron ilk tarama kullanılır.
 - **Tema varsayılanı:** Ürün açık temayla açılır (`data-theme="light"`).
   Kayıtlı seçim ilk boyamadan önce `theme.js` ile uygulanır; FOUC yasak.
-- **Renk tokenları:** Tek kaynak `web/app.css` `:root` değişkenleridir.
+- **Renk tokenları:** Tek kaynak `web/public/app.css` `:root` değişkenleridir.
   Bileşende hex yazmak tema paritesini bozar (`DESIGN.md` §3).
 - **Sayı gösterimi:** Bilinmeyen değer `0` değil `—`; değişen sayılar
   `tabular-nums`.
@@ -61,7 +61,8 @@ yazılır; sunucu Zod ile doğrular ve tam belge olarak saklar. Renderer
 
 ```bash
 npm run typecheck          # tsc --noEmit
-npm test                   # 70 test dosyası, in-memory SQLite
+npm test                   # çekirdek testleri, in-memory SQLite
+npm run test:web           # web testleri
 node --experimental-strip-types src/cli.ts doctor
-node --experimental-strip-types scripts/verify_intelligent_ui_browser.mjs
+node --experimental-strip-types web/test/verify_intelligent_ui_browser.mjs
 ```

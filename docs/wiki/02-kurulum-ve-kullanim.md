@@ -7,14 +7,16 @@
 ```bash
 cd AgentObservatory
 npm install
-npm test
+npm run check   # yalnız çekirdek: npm test
 ```
+
+Tüm komutların güncel listesi: [NASIL_CALISIR.md](../../NASIL_CALISIR.md).
 
 ## Komutlar
 
 | Komut | Ne yapar |
 |---|---|
-| `node bin/observatory.js run <ajan> "<istek>"` | Ajanı çalıştırır ve canlı izler. Ajan: `claude`, `codex`, `agy` (diğerleri MCP üzerinden) |
+| `node bin/observatory.js run <ajan> "<istek>"` | Ajanı çalıştırır ve canlı izler. Ajan: `claude`, `codex`, `agy`, `opencode`, `commandcode`, `cline`, `lmstudio` |
 | `node bin/observatory.js watch` | Canlı olay akışı. Varsayılan: yalnızca yeni olaylar |
 | `node bin/observatory.js watch --history` | Geçmiş olaylarla birlikte |
 | `node bin/observatory.js sessions` | Son oturumlar listesi. Yukarı/aşağı ok ile seç, `C` canlı, `S` liste, `Q` çıkış |
