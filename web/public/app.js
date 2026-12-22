@@ -336,7 +336,7 @@
       badge: 'pxl + pixelfx',
       color: '#a855f7',
       engine: 'agy',
-      model: 'gemini-4-argon',
+      model: 'gemini-4-hydrogen',
       roleTr: '16x16 Piksel Sanat & Oyun VFX Uzmanı',
       roleEn: '16x16 Pixel Art & Game VFX Specialist',
       instructions:

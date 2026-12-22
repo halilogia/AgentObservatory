@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { exec } from 'node:child_process';
+import { ENGINES } from './engines.ts';
 
 export interface DiscoveredModel {
   id: string;
@@ -254,27 +255,6 @@ async function discoverOpenCodeModels(): Promise<DiscoveredModel[]> {
  * Antigravity models fleet
  */
 function discoverAntigravityModels(): DiscoveredModel[] {
-  return [
-    {
-      id: 'gemini-4-argon',
-      name: 'Gemini 4 Argon',
-      description: 'Antigravity varsayılan flagship modeli',
-      isDefault: true
-    },
-    {
-      id: 'gemini-4-carbon',
-      name: 'Gemini 4 Carbon',
-      description: 'Kod ve mühendislik odaklı model'
-    },
-    {
-      id: 'gemini-3.8-flash',
-      name: 'Gemini 3.8 Flash',
-      description: 'Ultra hızlı ve düşük token maliyetli model'
-    },
-    {
-      id: 'gemini-3.5-pro',
-      name: 'Gemini 3.5 Pro',
-      description: 'Derin çok modlu analiz modeli'
-    }
-  ];
+  const models = ENGINES.find((e) => e.id === 'agy')!.models;
+  return models.map((m, i) => ({ id: m.id, name: m.label, ...(i === 0 ? { isDefault: true } : {}) }));
 }

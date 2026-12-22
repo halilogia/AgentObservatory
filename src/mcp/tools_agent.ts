@@ -81,66 +81,14 @@ export function registerAgentTools(server: McpServer): void {
       cwd: z.string().optional().describe('Optional working directory (validated)'),
       session_id: z.string().optional().describe('Optional session / thread ID to resume (multi-turn context)'),
       dangerously_skip_permissions: z.boolean().optional().default(false).describe('Explicitly skip permission prompts (default: false, safe)'),
-      sandbox: z.enum(['workspace-write', 'read-only', 'danger-full-access']).optional().default('workspace-write').describe('Codex sandbox mode'),
+      sandbox: z.enum(['workspace-write', 'read-only', 'danger-full-access']).optional().default('workspace-write').describe('Permission level for all agents that support it: read-only = no file changes, workspace-write = may edit files (default), danger-full-access = Codex only'),
       timeout_seconds: z.number().optional().default(1800).describe('Execution timeout in seconds (default 1800s / 30m; 0 for unlimited)'),
       detailed: z.boolean().optional().default(false).describe('Return verbose tool logs and full output (default false)'),
-      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level (low, medium, high, xhigh, max). Used by Claude.'),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level for agents that support it (low, medium, high, xhigh, max).'),
       model: z.string().optional().describe('Optional model override. For OpenCode, pass a model ID returned by opencode models (example: opencode/deepseek-v4.1-flash-free).'),
       account: z.string().optional().describe('Optional named account from the multi-account pool (for agy or claude).')
     },
     (params) => executeAgentTool({ ...params, errorPrefix: 'Görev yürütme hatası' })
-  );
-
-  // Tool 2: run_claude (Specialized Claude Code shortcut)
-  server.tool(
-    'run_claude',
-    'Executes a task directly using Claude Code CLI with local OAuth subscription.',
-    {
-      prompt: z.string().describe('Instruction or task prompt for Claude Code'),
-      cwd: z.string().optional().describe('Optional working directory'),
-      session_id: z.string().optional().describe('Optional session ID to resume'),
-      dangerously_skip_permissions: z.boolean().optional().default(false).describe('Explicitly bypass tool prompts (default: false)'),
-      timeout_seconds: z.number().optional().default(1800).describe('Execution timeout in seconds (default 1800s / 30m; 0 for unlimited)'),
-      detailed: z.boolean().optional().default(false).describe('Return verbose tool logs and full output (default false)'),
-      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().default('medium').describe('Reasoning effort level (low, medium, high, xhigh, max). Default: medium.'),
-      model: z.string().optional().describe('Model override (e.g. sonnet, opus, haiku). Default: sonnet.')
-    },
-    (params) => executeAgentTool({ ...params, agent: 'claude', errorPrefix: 'Claude görevi hatası' })
-  );
-
-  // Tool 3: run_codex (Specialized Codex CLI shortcut)
-  server.tool(
-    'run_codex',
-    'Executes a task directly using OpenAI Codex CLI with JSON-RPC event stream.',
-    {
-      prompt: z.string().describe('Instruction or task prompt for Codex'),
-      cwd: z.string().optional().describe('Optional working directory'),
-      session_id: z.string().optional().describe('Optional session/thread ID to resume'),
-      sandbox: z.enum(['workspace-write', 'read-only', 'danger-full-access']).optional().default('workspace-write').describe('Codex sandbox mode'),
-      timeout_seconds: z.number().optional().default(1800).describe('Execution timeout in seconds (default 1800s / 30m; 0 for unlimited)'),
-      detailed: z.boolean().optional().default(false).describe('Return verbose tool logs and full output (default false)'),
-      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level (mapped to model_reasoning_effort in Codex).'),
-      model: z.string().optional().describe('Model override for Codex (e.g. o3, o3-mini, gpt-4o, gpt-6-astra).'),
-      dangerously_skip_permissions: z.boolean().optional().default(false).describe('Explicitly bypass tool prompts (default: false)')
-    },
-    (params) => executeAgentTool({ ...params, agent: 'codex', errorPrefix: 'Codex görevi hatası' })
-  );
-
-  // Tool 4: run_agy (Specialized Antigravity CLI shortcut)
-  server.tool(
-    'run_agy',
-    'Executes a task directly using Google Antigravity CLI (agy).',
-    {
-      prompt: z.string().describe('Instruction or task prompt for Antigravity agy'),
-      cwd: z.string().optional().describe('Optional working directory'),
-      session_id: z.string().optional().describe('Optional session ID to resume'),
-      dangerously_skip_permissions: z.boolean().optional().default(false).describe('Explicitly bypass permissions (default: false)'),
-      timeout_seconds: z.number().optional().default(1800).describe('Execution timeout in seconds (default 1800s / 30m; 0 for unlimited)'),
-      detailed: z.boolean().optional().default(false).describe('Return verbose tool logs and full output (default false)'),
-      model: z.string().optional().describe('Model override for Antigravity agy.'),
-      account: z.string().optional().describe('Optional named account from the agy multi-account pool.')
-    },
-    (params) => executeAgentTool({ ...params, agent: 'agy', errorPrefix: 'Agy görevi hatası' })
   );
 
   // Tool 5: cancel_task
@@ -302,21 +250,6 @@ export function registerAgentTools(server: McpServer): void {
   server.tool(
     'launch_observatory_tui',
     'Opens the live Agent Observatory telemetry dashboard in a visible console window on the physical desktop (WinSta0\\Default).',
-    {},
-    async () => {
-      launchTuiWindow();
-      return {
-        content: [{
-          type: 'text',
-          text: 'Agent Observatory canlı terminali (TUI) fiziksel masaüstünde (WinSta0\\Default) açıldı.'
-        }]
-      };
-    }
-  );
-
-  server.tool(
-    'launch_agent_watch',
-    'Alias for launch_observatory_tui.',
     {},
     async () => {
       launchTuiWindow();

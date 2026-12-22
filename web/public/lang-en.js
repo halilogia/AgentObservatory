@@ -110,10 +110,10 @@ ObsI18n.addResources('en', {
     lmstudio: { note: 'Local LM Studio server: answers with the loaded model, writes no files, runs no shell commands.' },
     commandcode: { note: 'Reads files and answers in plan mode.' },
     cline: { note: 'Act mode edits files; plan mode is read-only. Auto-approve is on.' },
-    claude: { note: 'Permissions cannot be asked in headless mode: read and answer only.' },
+    claude: { note: 'In write mode it edits files; shell commands that need permission are denied.' },
     codex: { note: '' },
     opencode: { note: 'In write mode it edits files but does not run shell commands.' },
-    agy: { note: 'No write permission in headless mode. Use sparingly.' }
+    agy: { note: 'In write mode it edits files but does not run shell commands.' }
   },
   models: {
     local: 'Local LM Studio model',
@@ -123,8 +123,7 @@ ObsI18n.addResources('en', {
     haiku: 'Fastest for quick answers',
     gpt6astra: 'OpenAI, with ChatGPT sign-in',
     free: 'Free model',
-    gemini4argon: 'Google, reasoning & multimodal model',
-    gemini38flash: 'Google, official agy.exe'
+    agy: 'With your Antigravity account'
   },
   office: { navigation: 'Scroll or use arrow keys for more desks', subagent: 'Subagent', openTerminal: 'Open in terminal', openTerminalHint: 'Opens the same session in a Windows Terminal tab (session resume, not process attach)', openTerminalDone: 'Terminal opened', openTerminalShell: 'Shell opened: this engine has no session resume', openBrowserTerminal: 'Terminal in browser', openBrowserTerminalHint: 'Attaches a real TTY to the same session inside the browser (xterm + PTY)', pendingSession: 'Session pending', openSession: 'Open live session', console: 'Task log' },
   acc: {

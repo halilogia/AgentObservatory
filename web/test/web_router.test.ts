@@ -6,7 +6,7 @@ import { ENGINES, TEAMS } from '../server/web.ts';
 const R = (globalThis as any).ObsRouter;
 assert.ok(R, 'ObsRouter yüklenmeli');
 const eng = (over: Record<string, any> = {}) => ENGINES.map((e) => ({ ...e, installed: true, limitedUntil: null, ...(over[e.id] || {}) }));
-const cur = { engine: 'agy', model: 'gemini-3.8-flash' };
+const cur = { engine: 'agy', model: 'gemini-4-hydrogen' };
 const NOW = 1e12;
 
 // takım meta bilgisi: her motorun takımı tanımlı, renk + dil anahtarı tek sabitte
@@ -39,14 +39,14 @@ assert.strictEqual(blackFallback.mode, 'read', 'Command Code fallback preserves 
 
 // geri düşme
 const none = pick('merhaba, nasılsın?');
-assert.deepStrictEqual([none.engine, none.model, none.reason, none.routed], ['agy', 'gemini-3.8-flash', 'router.fallback', false]);
+assert.deepStrictEqual([none.engine, none.model, none.reason, none.routed], ['agy', 'gemini-4-hydrogen', 'router.fallback', false]);
 assert.strictEqual(R.pick('x', [], {}).engine, '');
 
 // yazma güvenliği: yazma yalnız kullanıcı seçtiyse VE motor destekliyorsa
 assert.strictEqual(pick('bu özelliği ekle', { write: false }).mode, 'read');
-assert.strictEqual(pick('bu özelliği ekle', { write: true }).mode, 'read', 'claude yazamaz: izin genişlemez');
+assert.strictEqual(pick('bu özelliği ekle', { write: true }).mode, 'write', 'claude destekler ve kullanıcı seçti');
 assert.strictEqual(pick('toplu çeviri', { write: true }).mode, 'write', 'opencode destekler ve kullanıcı seçti');
 assert.strictEqual(pick('toplu çeviri', { write: false }).mode, 'read', 'kullanıcı seçmediyse asla yazma');
-assert.strictEqual(pick('merhaba', { write: true }).mode, 'read', 'agy yazamaz');
+assert.strictEqual(pick('merhaba', { write: true }).mode, 'write', 'agy destekler ve kullanıcı seçti');
 for (const p of ['denetle', 'refactor', 'özetle', 'gemini', 'selam']) assert.strictEqual(pick(p, { write: false }).mode, 'read');
 console.log('✔ web/router.js: kurallar, atlama, yazma güvenliği, geri düşme');

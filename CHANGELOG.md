@@ -7,6 +7,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Ajanlar arası kullanım düzeltmeleri (2026-12-22):** agy 1.6.1 ile canlı denendi.
+  - **Salt okunur gerçekten salt okunur:** `read-only` istek Antigravity'de (`--mode plan`) ve Claude'da (`--permission-mode plan`) uygulanıyor; önceden yok sayılıyordu.
+  - **Antigravity yazması:** `--mode accept-edits` ile dosya düzenler, kabuk komutu için açık izin gerekir. İzin yüzünden boş biten görev artık "başarılı" görünmez. `write_file`/`sed_file` raporda değişen dosya olarak yer alır.
+  - **Modeller:** Kaldırılmış `gemini-3.8-flash` ve `gemini-4-argon` yerine `agy models` listesindeki adlar; çaba `--effort` ile iletilir.
+  - **Kaldırılan MCP araçları:** `run_claude`, `run_codex`, `run_agy` (yerine `run_agent`) ve `launch_agent_watch` (yerine `launch_observatory_tui`). `AGENTS.md` içindeki zorunlu `ui` kuralı kaldırıldı.
+
 - **Web ayrı modül oldu (2026-12-22):** Web kodu tek yerde toplandı: `web/public` (arayüz), `web/server` (eski `src/commands/web*.ts`), `web/test` (web testleri). Çekirdek (`src/`) artık web'i import etmiyor; tek kapı `src/commands/web_bridge.ts` ve `web/` silinse de CLI, TUI ve MCP çalışıyor. Motor/model tablosu `src/core/engines.ts` dosyasına taşındı. `npm test` yalnız çekirdeği, `npm run test:web` web'i, `npm run check` hepsini çalıştırır. Sınırı `test/web_boundary.test.ts` korur. `observatory web` komutu ve adresler değişmedi.
 
 - **Lease kapısı artık arızalanınca commit'i kilitlemiyor (2026-12-22):** proje `tools/` altından `apps/` altına taşınınca 13 deponun git kancaları olmayan dosyayı çağırıyor ve her commit'i engelliyordu. Kanca artık yalnız `BLOCK_EXIT_CODE` (75) ile durur; araç bulunamazsa ya da çökerse uyarı yazıp geçer. `lease-gate` komutu CLI'nin tamamını yüklemeden `src/commands/lease_gate_entry.ts` üzerinden açılır, `node_modules` gerektirmez. Kancalar yeni yolla yeniden kuruldu.

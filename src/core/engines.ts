@@ -25,7 +25,7 @@ export interface EngineDef {
 }
 
 export const ENGINES: EngineDef[] = [
-  { id: 'claude', team: 'turuncu', label: 'Claude Code', color: '#D97757', write: false, efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+  { id: 'claude', team: 'turuncu', label: 'Claude Code', color: '#D97757', write: true, efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     note: 'engines.claude.note',
     models: [
       { id: 'sonnet', label: 'Claude Sonnet 5.5', sub: 'models.sonnet' },
@@ -57,11 +57,16 @@ export const ENGINES: EngineDef[] = [
     models: [
       { id: 'auto', label: 'Copilot Auto', sub: 'models.cliDefault' }
     ] },
-  { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: false, efforts: ['low', 'medium', 'high'],
+  // Kimlikler `agy models` çıktısındaki taban adlardır; çaba ayrı verilir (--effort).
+  { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: true, efforts: ['low', 'medium', 'high'],
     note: 'engines.agy.note',
     models: [
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', sub: 'models.gemini38flash' },
-      { id: 'gemini-4-argon', label: 'Gemini 4 Argon', sub: 'models.gemini4argon' }
+      { id: 'gemini-4-hydrogen', label: 'Gemini Hydrogen', sub: 'models.agy' },
+      { id: 'gemini-4-carbon', label: 'Gemini Carbon', sub: 'models.agy' },
+      { id: 'gemini-4-neon', label: 'Gemini Neon', sub: 'models.agy' },
+      { id: 'gemini-helium', label: 'Gemini Helium', sub: 'models.agy' },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', sub: 'models.agy' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', sub: 'models.agy' }
     ] }
 ];
 

@@ -103,10 +103,10 @@ try {
   assert.strictEqual(await rawPost({ host: `127.0.0.1:${PORT}`, 'content-type': 'text/plain', 'x-observatory-token': TOKEN }), 415, 'content-type denetimi');
 
   // doğrulamalar
-  const nw = await post('/api/run', { ...ok, engine: 'agy', model: 'gemini-3.8-flash', mode: 'write' });
-  assert.strictEqual(nw.status, 400, 'agy yazma kipi yok');
+  const nw = await post('/api/run', { ...ok, engine: 'commandcode', model: '', mode: 'write' });
+  assert.strictEqual(nw.status, 400, 'commandcode yazma kipi yok');
   const nwj = await nw.json() as any;
-  assert.strictEqual(nwj.code, 'no_write', 'hata kodu çeviri için dönmeli'); assert.strictEqual(nwj.params.engine, 'Antigravity (agy)');
+  assert.strictEqual(nwj.code, 'no_write', 'hata kodu çeviri için dönmeli'); assert.strictEqual(nwj.params.engine, 'Command Code');
   assert.strictEqual(((await (await post('/api/run', { ...ok, cwd: os.homedir() })).json()) as any).code, 'cwd_forbidden');
   { // izinsiz bir yol istenirse klasör OLUŞTURULMAMALI (izin kontrolü mkdir'den önce gelir)
     const stray = path.join(os.tmpdir(), 'obs-stray-' + Date.now(), 'deep', 'dir');
@@ -115,7 +115,6 @@ try {
     assert.ok(!fs.existsSync(stray) && !fs.existsSync(path.dirname(path.dirname(stray))), 'izinsiz yolda klasör oluşturulmamalı');
   }
   assert.strictEqual(((await (await post('/api/run', { ...ok }, { 'x-observatory-token': 'yanlis' })).json()) as any).code, 'bad_token');
-  assert.strictEqual((await post('/api/run', { ...ok, engine: 'claude', model: 'sonnet', mode: 'write' })).status, 400, 'claude yazma kipi yok');
   assert.strictEqual((await post('/api/run', { ...ok, model: 'yok' })).status, 400, 'bilinmeyen model');
   assert.strictEqual((await post('/api/run', { ...ok, prompt: '  ' })).status, 400, 'boş istem');
   assert.strictEqual((await post('/api/run', { ...ok, cwd: os.homedir() })).status, 400, 'izinli kök dışı klasör');

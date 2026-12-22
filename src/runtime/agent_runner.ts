@@ -203,8 +203,6 @@ export class AgentRunner {
         ? (process.env.CODEX_DEFAULT_MODEL || 'gpt-6-astra')
         : adapter.name === 'claude'
         ? 'claude-sonnet-5-5'
-        : adapter.name === 'agy'
-        ? 'gemini-3.8-flash'
         : adapter.name === 'opencode'
         ? 'opencode/big-pickle'
         : '';

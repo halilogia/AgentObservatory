@@ -21,7 +21,7 @@ export const AGENT_COLOR: Record<string, Color> = {
 export const DEFAULT_AGENT_MODEL: Record<string, string> = {
   codex: 'gpt-6-astra',
   claude: 'claude-sonnet-5-5',
-  agy: 'gemini-3.8-flash',
+  agy: 'gemini-4-hydrogen',
   opencode: 'opencode/big-pickle',
   commandcode: 'commandcode',
   cline: 'cline'

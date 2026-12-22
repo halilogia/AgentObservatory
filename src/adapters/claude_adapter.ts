@@ -66,8 +66,10 @@ export class ClaudeAdapter extends BaseAdapter {
 
     const args: string[] = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
 
-    // Only grant dangerous skip permissions if explicitly set to true
-    if (dangerouslySkipPermissions === true) {
+    // Salt okunur istek her şeyden önce gelir
+    if (opts.sandbox === 'read-only') {
+      args.push('--permission-mode', 'plan');
+    } else if (dangerouslySkipPermissions === true) {
       args.push('--dangerously-skip-permissions');
     } else {
       // By default accept edits within project, but Bash/system calls require interactive approval

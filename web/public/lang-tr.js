@@ -110,10 +110,10 @@ ObsI18n.addResources('tr', {
     lmstudio: { note: 'Yerel LM Studio sunucusu: yüklü modelle yanıtlar, dosya yazmaz, kabuk komutu çalıştırmaz.' },
     commandcode: { note: 'Plan modunda dosyaları okur ve yanıt verir.' },
     cline: { note: 'Act modunda dosya düzenler; plan modu salt okunur. Otomatik onay açık.' },
-    claude: { note: 'Headless modda izin sorulamaz: yalnızca okuma ve yanıt.' },
+    claude: { note: 'Yazma kipinde dosya düzenler; izin gerektiren kabuk komutları reddedilir.' },
     codex: { note: '' },
     opencode: { note: 'Yazma kipinde dosya düzenler, kabuk komutu çalıştırmaz.' },
-    agy: { note: 'Headless modda yazma izni yok. Düşük hacimde kullan.' }
+    agy: { note: 'Yazma kipinde dosya düzenler, kabuk komutu çalıştırmaz.' }
   },
   models: {
     local: 'Yerel LM Studio modeli',
@@ -123,8 +123,7 @@ ObsI18n.addResources('tr', {
     haiku: 'Hızlı yanıtlar',
     gpt6astra: 'OpenAI, ChatGPT girişiyle',
     free: 'Ücretsiz model',
-    gemini4argon: 'Google, akıl yürütme ve çok modlu model',
-    gemini38flash: 'Google, resmî agy.exe'
+    agy: 'Antigravity hesabıyla'
   },
   office: { navigation: 'Diğer masalar için kaydırın veya ok tuşlarını kullanın', subagent: 'Alt ajan', openTerminal: 'Terminalde aç', openTerminalHint: 'Aynı oturumu Windows Terminal sekmesinde açar (süreç attach değil, oturum devamı)', openTerminalDone: 'Terminal açıldı', openTerminalShell: 'Kabuk açıldı: bu motor oturum devamı desteklemiyor', openBrowserTerminal: 'Tarayıcıda terminal', openBrowserTerminalHint: 'Aynı oturuma tarayıcı içinde gerçek TTY bağlar (xterm + PTY)', pendingSession: 'Oturum bekleniyor', openSession: 'Canlı oturumu aç', console: 'Görev konsolu' },
   acc: {

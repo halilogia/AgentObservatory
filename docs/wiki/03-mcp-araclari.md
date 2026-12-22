@@ -1,6 +1,6 @@
 # 3. MCP araçları
 
-MCP (Model Context Protocol), bir yapay zekâ istemcisinin (Claude Code, Antigravity) dışarıdaki araçları çağırma standardıdır. Observatory bir **MCP sunucusu** olarak 14 araç sunar.
+MCP (Model Context Protocol), bir yapay zekâ istemcisinin (Claude Code, Antigravity) dışarıdaki araçları çağırma standardıdır. Observatory bir **MCP sunucusu** olarak ajanlara araç sunar.
 
 Sunucu adı: `AgentObservatory`. Başlatma: `node --experimental-strip-types src/cli.ts mcp` (stdio).
 
@@ -13,9 +13,8 @@ Sunucu adı: `AgentObservatory`. Başlatma: `node --experimental-strip-types src
 | `get_task` | `taskId` ile durumu ve yanıtı getirir | `start_task` sonrası |
 | `list_tasks` | Görevleri listeler | Genel bakış |
 | `cancel_task` | Süreç ağacını `taskkill` ile kapatır | Takılan görev |
-| `run_claude`, `run_codex`, `run_agy` | Motora özel kısayollar | Motor sabitse |
 | `list_agent_sessions` | Son oturumlar | Devam ettirmek için `session_id` bul |
-| `launch_observatory_tui`, `launch_agent_watch` | İzleme penceresini açar | İzlemek için |
+| `launch_observatory_tui` | İzleme penceresini açar | İzlemek için |
 | `run_fleet`, `list_worktrees`, `cleanup_worktree` | DAG bağımlılıklı çoklu ajan, **git worktree** ile izole | Worktree kullanmayan projelerde kullanma |
 
 ## `run_agent` / `start_task` parametreleri
@@ -26,10 +25,10 @@ Sunucu adı: `AgentObservatory`. Başlatma: `node --experimental-strip-types src
 | `prompt` | metin | zorunlu |
 | `cwd` | klasör yolu | doğrulanır, yoksa hata |
 | `session_id` | oturum / thread kimliği | önceki oturuma devam |
-| `sandbox` | `read-only`, `workspace-write`, `danger-full-access` | Codex için; varsayılan `workspace-write` |
+| `sandbox` | `read-only`, `workspace-write`, `danger-full-access` | Varsayılan `workspace-write`. `read-only` Claude, Codex, OpenCode, agy, Cline ve Command Code için geçerlidir |
 | `dangerously_skip_permissions` | `true` / `false` | **varsayılan false**; yalnızca bilerek aç |
 | `timeout_seconds` | sayı | varsayılan 1800 |
-| `effort` | `low` ... `max` | Claude / Codex |
+| `effort` | `low` ... `max` | Destekleyen motorlarda (Claude, Codex, agy ...) |
 | `model` | metin | boşsa motorun varsayılanı |
 | `detailed` | `true` / `false` | `true` ise ayrıntılı araç günlüğü |
 

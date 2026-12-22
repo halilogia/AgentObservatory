@@ -40,7 +40,7 @@ Unify local AI coding CLI agents (`Claude Code`, `OpenAI Codex`, `Antigravity`, 
 | :--- | :--- | :---: | :--- |
 | **Claude Code** | CLI (native `stream-json`) | ✅ | `run claude`, web chat, multi-account quota pool |
 | **OpenAI Codex** | CLI (`exec --json`) | ✅ | `run codex`, web chat |
-| **Antigravity (`agy`)** | CLI (`stream-json`) | ⚠️ disabled in headless | `run agy`, web chat |
+| **Antigravity (`agy`)** | CLI (`stream-json`) | ✅ files (shell needs explicit opt-in) | `run agy`, web chat |
 | **OpenCode** | CLI (`run --format json`) | ✅ (shell off) | `run opencode`, live models via `opencode models` |
 | **Command Code** | CLI | ⚠️ plan mode | `run commandcode` |
 | **Cline** | CLI (`--json`) | ✅ | `run cline`, session resume via `--id` |

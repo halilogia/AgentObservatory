@@ -6,7 +6,7 @@
 |---|---|---|
 | Codex: `The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account` | `~/.codex/config.toml` varsayılanı hesapta desteklenmiyor | Adaptör artık `gpt-6-astra` verir. Elle: `codex exec -m gpt-6-astra ...` veya `CODEX_DEFAULT_MODEL` |
 | agy "Başarılı" ama yanıt boş (`Çıktı üretilmedi`) | Adaptör eski akış biçimini bekliyordu | `agy_adapter.ts` artık `step_update` / `result` satırlarını okur. Hâlâ boşsa `agy -p "..." --output-format stream-json` çıktısını elle incele |
-| agy: `jetski: no output produced ... write_file permission` | Headless modda izin sorulamıyor | Yazma gerekiyorsa bilinçli olarak `dangerously_skip_permissions: true`; yoksa salt-okunur görev ver |
+| agy: `jetski: no output produced ... auto-denied` (görev "başarısız") | İstenen kabuk komutuna headless modda izin verilemiyor | Dosya düzenleme ek izin istemez. Kabuk komutu şartsa bilinçli olarak `dangerously_skip_permissions: true` |
 | OpenCode: `spawn EINVAL` | `.cmd` dosyası Node'da doğrudan çalıştırılamaz | `opencode.exe` yolunu kullan (`OPENCODE_BIN` veya `paths.ts` adayı) |
 | OpenCode: `No active credentials for provider: codex` | Model verilmedi, varsayılan sağlayıcıda kimlik yok | `model: "opencode/big-pickle"` ver (artık varsayılan) |
 | OpenCode dosya yazdı ama yanlış klasöre | `--dir` verilmeden yalnızca süreç cwd'sine güvenildi | Düzeltildi: adaptör `--dir <cwd>` verir |

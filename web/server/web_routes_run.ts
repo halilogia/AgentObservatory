@@ -76,8 +76,6 @@ export async function handleRunPost(ctx: RunRouteContext): Promise<boolean> {
   if (!st.installed) return fail(409, 'not_installed', `${engine.label} kurulu değil`, { engine: engine.label });
   if (st.limitedUntil) return fail(409, 'limited', `${engine.label} kotası dolu`, { engine: engine.label, limitedUntil: st.limitedUntil });
 
-  const agyEffort = model.id === 'gemini-4-argon' ? (effort === 'low' || effort === 'high' ? effort : 'medium') : (effort === 'low' ? 'low' : 'high');
-  const modelId = engine.id === 'agy' ? `${model.id}-${agyEffort}` : model.id;
   const isEphemeral = b.ephemeral === true;
   let promptToSend = b.prompt;
   if (isEphemeral && !promptToSend.trim().startsWith('@@kayitsiz')) {
@@ -89,8 +87,8 @@ export async function handleRunPost(ctx: RunRouteContext): Promise<boolean> {
     agent: engine.id,
     prompt: promptToSend,
     cwd: path.resolve(cwd),
-    model: modelId,
-    effort: engine.id === 'claude' || engine.id === 'codex' ? effort : undefined,
+    model: model.id,
+    effort: ['claude', 'codex', 'agy'].includes(engine.id) ? effort : undefined,
     sandbox: write ? 'workspace-write' : 'read-only',
     sessionId: typeof b.sessionId === 'string' && b.sessionId ? b.sessionId : undefined,
     account: typeof b.account === 'string' && b.account.trim() ? b.account.trim() : undefined,
@@ -102,6 +100,6 @@ export async function handleRunPost(ctx: RunRouteContext): Promise<boolean> {
   active.add(taskId);
   started.promise.catch(() => undefined).finally(() => active.delete(taskId));
   const lease = (started as any).lease ?? null;
-  json(200, { taskId, engine: engine.id, model: modelId, lease });
+  json(200, { taskId, engine: engine.id, model: model.id, lease });
   return true;
 }

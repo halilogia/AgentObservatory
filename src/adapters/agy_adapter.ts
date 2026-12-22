@@ -11,9 +11,11 @@ export function normalizeAgyTool(name: string, p: Record<string, any>): { name: 
   switch (name) {
     case 'read_file': case 'view_file': case 'view_file_outline':
       return { name: 'Read', input: { file_path: file } };
-    case 'write_to_file':
+    case 'write_to_file': case 'write_file':
+      // agy'nin kendi plan/not dosyaları proje değişikliği sayılmaz
+      if (/[\\/]antigravity-cli[\\/]brain[\\/]/.test(String(file ?? ''))) return { name: 'Plan', input: { file_path: file } };
       return { name: 'Write', input: { file_path: file } };
-    case 'replace_file_content': case 'multi_replace_file_content': case 'edit_file':
+    case 'replace_file_content': case 'multi_replace_file_content': case 'edit_file': case 'sed_file':
       return { name: 'Edit', input: { file_path: file } };
     case 'run_command': case 'run_shell_command':
       return { name: 'Bash', input: { command: p.CommandLine ?? p.Command ?? p.command ?? '' } };
@@ -85,10 +87,11 @@ export class AgyAdapter extends BaseAdapter {
 
     const args: string[] = ['-p', prompt, '--output-format', 'stream-json'];
 
-    // Only grant dangerous skip permissions if explicitly set to true
-    if (dangerouslySkipPermissions === true) {
-      args.push('--dangerously-skip-permissions');
-    }
+    // Salt okunur istek her şeyden önce gelir. Düzenleme kipinde dosya yazılır, kabuk komutları reddedilir;
+    // kabuk için dangerouslySkipPermissions açıkça istenmelidir.
+    if (opts.sandbox === 'read-only') args.push('--mode', 'plan');
+    else if (dangerouslySkipPermissions === true) args.push('--dangerously-skip-permissions');
+    else args.push('--mode', 'accept-edits');
 
     if (sessionId) {
       args.push('--conversation', sessionId);
@@ -98,12 +101,22 @@ export class AgyAdapter extends BaseAdapter {
       args.push('--model', opts.model);
     }
 
+    // Model adı çabayı zaten taşıyorsa (ör. gemini-4-carbon-low) ikinci kez verilmez
+    if (opts.effort && !/-(low|medium|high|xhigh)$/.test(opts.model ?? '')) {
+      args.push('--effort', opts.effort);
+    }
+
     return {
       exe: resolveBinary('agy'),
       args,
       cwd: validatedCwd,
       env: Object.assign({}, process.env)
     };
+  }
+
+  /** agy, izin yüzünden iş yapamadığında da 0 ile çıkar; çağıran ajan bunu başarı sanmamalı. */
+  override handleExit(code: number | null, taskId: string, store: EventStore, stderr: string): void {
+    super.handleExit(code === 0 && /no output produced[\s\S]*auto-denied/i.test(stderr) ? 1 : code, taskId, store, stderr);
   }
 
   handleStdoutLine(line: string, taskId: string, store: EventStore): void {

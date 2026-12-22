@@ -117,10 +117,10 @@ export function registerTaskTools(server: any, globalRunner: any, globalSqlite: 
       cwd: z.string().optional().describe('Optional working directory'),
       session_id: z.string().optional().describe('Optional session ID to resume'),
       dangerously_skip_permissions: z.boolean().optional().default(false).describe('Explicitly skip permission prompts (default: false)'),
-      sandbox: z.enum(['workspace-write', 'read-only', 'danger-full-access']).optional().default('workspace-write').describe('Codex sandbox mode'),
+      sandbox: z.enum(['workspace-write', 'read-only', 'danger-full-access']).optional().default('workspace-write').describe('Permission level for all agents that support it: read-only = no file changes, workspace-write = may edit files (default), danger-full-access = Codex only'),
       timeout_seconds: z.number().optional().default(1800).describe('Execution timeout in seconds (default 1800s / 30m; 0 for unlimited)'),
       parent_task_id: z.string().optional().describe('Optional parent task ID (hierarchy)'),
-      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level (low, medium, high, xhigh, max). Used by Claude.'),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level for agents that support it (low, medium, high, xhigh, max).'),
       model: z.string().optional().describe('Optional model override. For OpenCode, pass a model ID returned by opencode models (example: opencode/deepseek-v4.1-flash-free).'),
       account: z.string().optional().describe('Optional named account from the multi-account pool (for agy or claude).'),
       stop_hook: z.string().optional().describe('Optional shell command to execute automatically when task finishes (stop-hook callback)')

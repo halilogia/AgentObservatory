@@ -18,5 +18,5 @@ test('getAvailableModelsForAgent discovers Codex models including GPT-6.1', asyn
 test('getAvailableModelsForAgent discovers Antigravity Gemini models', async () => {
   const models = await getAvailableModelsForAgent('agy');
   assert.ok(models.length > 0, 'Antigravity should return models');
-  assert.ok(models.some(m => m.id === 'gemini-4-argon'), 'Should contain gemini-4-argon');
+  assert.ok(models.some(m => m.id === 'gemini-4-hydrogen'), 'Should contain gemini-4-hydrogen');
 });
