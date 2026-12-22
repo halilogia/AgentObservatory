@@ -7,7 +7,6 @@ import {
   loadAgyHubTitles,
   loadAgyCliTitles
 } from '../src/core/title_generator.ts';
-import { groupSessions } from '../src/commands/web_sessions.ts';
 
 // 1. Sistem ve Bölüm İstemleri Doğrulama
 assert.ok(CONVERSATION_TITLE_SYSTEM_PROMPT.includes('You are a conversation title generator'));
@@ -67,8 +66,7 @@ assert.strictEqual(resolvedFallback, fallbackPrompt);
   fs.writeFileSync(file,
     JSON.stringify({ type: 'user', message: { content: 'en son arayüz geliştiriyorduk' } }) + '\n' +
     JSON.stringify({ type: 'ai-title', aiTitle: 'Arayüz geliştirme', sessionId: sid }) + '\n');
-  const rowsC = [{ task_id: 'c1', session_id: sid, agent: 'claude', model: 'opus', status: 'completed', prompt: 'en son arayüz geliştiriyorduk', start_time: Date.now() - 5000, end_time: Date.now() }];
-  assert.strictEqual(groupSessions(rowsC, Date.now())[0].title, 'Arayüz geliştirme');
+  assert.strictEqual(resolveSessionTitle(sid, 'claude', ['en son arayüz geliştiriyorduk']), 'Arayüz geliştirme');
   // sonradan verilen ad (custom-title) Claude uygulamasındaki gibi öne geçer; yalnızca eklenen kısım okunur
   fs.appendFileSync(file, JSON.stringify({ type: 'custom-title', customTitle: 'Arayüz sorunları oyun projelerinde', sessionId: sid }) + '\n');
   assert.strictEqual(resolveSessionTitle(sid, 'claude', ['x']), 'Arayüz sorunları oyun projelerinde');
@@ -98,15 +96,6 @@ assert.strictEqual(resolvedFallback, fallbackPrompt);
   delete process.env.XDG_DATA_HOME;
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* açık sqlite bağlantısı Windows'ta silmeyi engelleyebilir */ }
 }
-
-// 6. web_sessions.groupSessions Entegrasyonu
-const NOW = Date.now();
-const rows = [
-  { task_id: 't1', session_id: 'custom-session-1', agent: 'claude', model: 'sonnet', status: 'completed', prompt: 'Veri Analizi Görevi', start_time: NOW - 5000, end_time: NOW - 1000 }
-];
-const sessions = groupSessions(rows, NOW);
-assert.strictEqual(sessions.length, 1);
-assert.strictEqual(sessions[0].title, 'Veri Analizi Görevi');
 
 // 7. Ad verilmemiş oturumlar için başlık üretimi (sahte üretici; ağa çıkılmaz). Dosyanın sonunda: kuyruk açılınca kapanmaz.
 {

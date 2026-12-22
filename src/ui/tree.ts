@@ -1,6 +1,6 @@
 import { globalSqlite } from '../core/sqlite_store.ts';
 import type { TaskSummary } from '../core/types.ts';
-import { openWebPanel } from '../commands/web_opener.ts';
+import { openWebPanel } from '../commands/web_bridge.ts';
 import { renderOfficeView } from './office_view.ts';
 import { startIngest } from '../ingest/index.ts';
 import { paint } from './tui_format.ts';

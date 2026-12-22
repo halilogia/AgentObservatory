@@ -137,15 +137,10 @@ async function main(): Promise<void> {
     const { startMcpServer } = await import('./mcp/mcp_server.ts');
     await startMcpServer();
   } else if (command === 'web') {
-    try {
-      const { runWeb } = await import('./commands/web.ts');
-      await runWeb(args.slice(1));
-    } catch (err: any) {
-      if (err?.code === 'ERR_MODULE_NOT_FOUND') {
-        console.error(paint('yellow', 'Web modülü bulunamadı. Observatory TUI ve çekirdek CLI bağımsız çalışmaya devam ediyor.'));
-        process.exit(1);
-      }
-      throw err;
+    const { runWebCommand } = await import('./commands/web_bridge.ts');
+    if (!(await runWebCommand(args.slice(1)))) {
+      console.error(paint('yellow', 'Web modülü bulunamadı. Observatory TUI ve çekirdek CLI bağımsız çalışmaya devam ediyor.'));
+      process.exit(1);
     }
   } else if (command === 'ingest') {
     const { runIngest } = await import('./ingest/index.ts');

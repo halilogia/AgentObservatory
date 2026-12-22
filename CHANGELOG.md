@@ -7,6 +7,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Web ayrı modül oldu (2026-12-22):** Web kodu tek yerde toplandı: `web/public` (arayüz), `web/server` (eski `src/commands/web*.ts`), `web/test` (web testleri). Çekirdek (`src/`) artık web'i import etmiyor; tek kapı `src/commands/web_bridge.ts` ve `web/` silinse de CLI, TUI ve MCP çalışıyor. Motor/model tablosu `src/core/engines.ts` dosyasına taşındı. `npm test` yalnız çekirdeği, `npm run test:web` web'i, `npm run check` hepsini çalıştırır. Sınırı `test/web_boundary.test.ts` korur. `observatory web` komutu ve adresler değişmedi.
+
 - **Lease kapısı artık arızalanınca commit'i kilitlemiyor (2026-12-22):** proje `tools/` altından `apps/` altına taşınınca 13 deponun git kancaları olmayan dosyayı çağırıyor ve her commit'i engelliyordu. Kanca artık yalnız `BLOCK_EXIT_CODE` (75) ile durur; araç bulunamazsa ya da çökerse uyarı yazıp geçer. `lease-gate` komutu CLI'nin tamamını yüklemeden `src/commands/lease_gate_entry.ts` üzerinden açılır, `node_modules` gerektirmez. Kancalar yeni yolla yeniden kuruldu.
 
 - **5 Kategorili Kapsamlı Denetim ve Sertleştirme (2026-12-08):** Güvenlik, çekirdek eşzamanlılık, adaptör/ingest, web/TUI ve derleme/CLI/test katmanlarında kapsamlı denetim yapılıp bulunan hatalar giderildi:

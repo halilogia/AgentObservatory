@@ -28,16 +28,16 @@ node bin/observatory.js web --port 9000
 - **`/` komutları**: kutuya `/` yazınca liste açılır: `/model`, `/yeni`, `/klasor`, `/yaz`, `/gecmis`, `/kopyala`. Oklar ve Enter ile seçilir.
 - **Markdown**: başlık, liste, tablo, alıntı, kod bloğu (her birinde Kopyala), kalın, italik, satır içi kod, bağlantı (yalnızca http/https, yeni sekmede). HTML hiçbir zaman çizilmez.
 - **Akıllı kaydırma**: yeni metin geldikçe en alta iner, ama sen yukarı kaydırdıysan seni çekmez; "En alta in" düğmesi çıkar.
-- **Bağlam taşıma**: Motor, klasör ya da kayıtlı oturum değişince CLI yeni oturum açar ve yeni model eski konuşmayı bilmezdi. Artık önceki turlar (istem, yanıt, araç özeti) `<CONTEXT_SUMMARY>` etiketiyle yeni isteme eklenir (`web/context.js`): en yeni iki tur tam, eskiler kısaltılmış, toplam en çok ~9000 karakter. Özet yapay zekâyla değil kuralla çıkar (ek maliyet ve gecikme yok). Ekranda yalnızca senin yazdığın görünür. Aynı motor ve klasörde oturum zaten sürdüğü için özet eklenmez.
-- **Eski noktaya dön**: kendi mesajının üstüne gelince solda çıkan geri oku tıkla. Sohbet o mesajdan önceki haline döner, mesaj yazma kutusuna geri gelir (düzenleyip yeniden gönderebilirsin). CLI oturumu geri alınan turları hâlâ hatırlayacağı için yeni oturum açılır ve önceki bağlam özetle taşınır. **Dosya geri alma:** Yazabilir kipinde her görevden önce klasörün git ağaç anlık görüntüsü alınır (`src/commands/web_snapshot.ts`; gerçek indeks, dal ve commit'lere dokunulmaz, `.gitignore`'daki dosyalar dahil değildir). Geri alınan turlar dosya değiştirdiyse bir pencere sorar: "Sohbeti ve dosyaları geri al" / "Yalnızca sohbeti geri al" / "Vazgeç". Dosyalar geri alınırken sonradan eklenenler silinir, değişenler ve silinenler geri gelir; yalnızca seçili klasörün altı etkilenir.
-- **Yetenekler** (sağ üstte parlama simgesi): her CLI'nin becerileri (skill), ajanları, komutları, MCP sunucuları ve eklentileri; motor sekmesiyle değişir, arama kutusu vardır, seçili klasöre özel olanlar "proje" rozetli görünür. Salt okunur: yalnızca ad ve kısa açıklama (`src/commands/web_capabilities.ts`); MCP env, jeton ve argüman gibi gizli değerler okunmaz. Kaynaklar: Claude `~/.claude` (+ `~/.claude.json`, proje `.claude/`, `.mcp.json`), Codex `~/.codex` (`config.toml`, `skills`, `prompts`), OpenCode `~/.config/opencode` (+ yerleşik `build`/`plan`), Antigravity `~/.gemini/config` (`skills`, `mcp_config.json`).
+- **Bağlam taşıma**: Motor, klasör ya da kayıtlı oturum değişince CLI yeni oturum açar ve yeni model eski konuşmayı bilmezdi. Artık önceki turlar (istem, yanıt, araç özeti) `<CONTEXT_SUMMARY>` etiketiyle yeni isteme eklenir (`web/public/context.js`): en yeni iki tur tam, eskiler kısaltılmış, toplam en çok ~9000 karakter. Özet yapay zekâyla değil kuralla çıkar (ek maliyet ve gecikme yok). Ekranda yalnızca senin yazdığın görünür. Aynı motor ve klasörde oturum zaten sürdüğü için özet eklenmez.
+- **Eski noktaya dön**: kendi mesajının üstüne gelince solda çıkan geri oku tıkla. Sohbet o mesajdan önceki haline döner, mesaj yazma kutusuna geri gelir (düzenleyip yeniden gönderebilirsin). CLI oturumu geri alınan turları hâlâ hatırlayacağı için yeni oturum açılır ve önceki bağlam özetle taşınır. **Dosya geri alma:** Yazabilir kipinde her görevden önce klasörün git ağaç anlık görüntüsü alınır (`web/server/web_snapshot.ts`; gerçek indeks, dal ve commit'lere dokunulmaz, `.gitignore`'daki dosyalar dahil değildir). Geri alınan turlar dosya değiştirdiyse bir pencere sorar: "Sohbeti ve dosyaları geri al" / "Yalnızca sohbeti geri al" / "Vazgeç". Dosyalar geri alınırken sonradan eklenenler silinir, değişenler ve silinenler geri gelir; yalnızca seçili klasörün altı etkilenir.
+- **Yetenekler** (sağ üstte parlama simgesi): her CLI'nin becerileri (skill), ajanları, komutları, MCP sunucuları ve eklentileri; motor sekmesiyle değişir, arama kutusu vardır, seçili klasöre özel olanlar "proje" rozetli görünür. Salt okunur: yalnızca ad ve kısa açıklama (`web/server/web_capabilities.ts`); MCP env, jeton ve argüman gibi gizli değerler okunmaz. Kaynaklar: Claude `~/.claude` (+ `~/.claude.json`, proje `.claude/`, `.mcp.json`), Codex `~/.codex` (`config.toml`, `skills`, `prompts`), OpenCode `~/.config/opencode` (+ yerleşik `build`/`plan`), Antigravity `~/.gemini/config` (`skills`, `mcp_config.json`).
 - **Sohbet devamı**: Aynı motor ve klasörde ikinci mesaj, önceki oturumu sürdürür (Claude `--resume`, Codex `exec resume`, agy `--conversation`, OpenCode `--session`). Motor veya klasör değişince yeni oturum başlar. Model veya düşünme çabası değiştiğinde de aynı oturum kesintisiz sürdürülür.
 - **Durdur** düğmesi çalışan görevi iptal eder. **Yeni sohbet** oturumu sıfırlar.
 - Sol altta motor durumu (kurulu mu, kota dolu mu); 60 sn'de bir yenilenir.
 - Menüler pencereye sığar: yer yoksa aşağı açılır, yükseklik sınırlanır ve içeride kaydırılır.
 - Varsayılan klasör, sunucuyu başlattığın proje klasörüdür (izinli kökün içindeyse).
 - **Aydınlık tema varsayılan**; üstteki ay/güneş düğmesiyle koyu temaya geçilir, seçim saklanır. Tema ilk boyamadan önce uygulanır (yanıp sönme yok).
-- **Kahve fincanı** (sağ üst, yalnızca Claude sohbetinde): Claude Code `cache-clock` modundaki piksel-art'ın birebir aynısı (`web/cup.js`, 14x10 piksel, aynı renkler ve duman). Duman = istem önbelleği (prompt cache) sıcak; son mesajdan 60 dk sonra fincan grileşir ve duman biter. Üstüne gelince kalan süre görünür. Görev sürerken her zaman sıcak.
+- **Kahve fincanı** (sağ üst, yalnızca Claude sohbetinde): Claude Code `cache-clock` modundaki piksel-art'ın birebir aynısı (`web/public/cup.js`, 14x10 piksel, aynı renkler ve duman). Duman = istem önbelleği (prompt cache) sıcak; son mesajdan 60 dk sonra fincan grileşir ve duman biter. Üstüne gelince kalan süre görünür. Görev sürerken her zaman sıcak.
 - **Türkçe ve İngilizce**: üstteki dil düğmesiyle tüm arayüz, menüler, hata mesajları, `/` komutları (`/yeni` / `/new`), tarih ve süre biçimleri anında çevrilir; açık sohbetin süre ve hata satırları da yeniden çevrilir. İlk açılışta tarayıcı dili Türkçeyse Türkçe, değilse İngilizce; seçim saklanır.
 
 ## Motorlar
@@ -60,7 +60,7 @@ node bin/observatory.js web --port 9000
   3. Kullanıcı mesaj gönderdiğinde `send()` fonksiyonu bu uzmanlık talimatını `<PROJECT_INSTRUCTIONS>` bloğuyla isteme enjekte eder ve ajan 2D Ofis sahnesinde kendi masasında canlı olarak çalışır.
   4. Ayrıntılı VFX kontrol listesi `.agent/skills/pixelfx-vfx/SKILL.md` dosyasındadır; `test/web_specialists.test.ts` bu sözleşmenin roster'dan silinmesini engeller.
 - **Antigravity Tarzı Alt Ajan Yan Paneli (`#subPanel` Split View):** Bir oturumda alt ajan (`subagent`) çalıştığında ekranın sağ tarafında Antigravity masaüstü arayüzündeki gibi sekmeli yan panel açılır (`Message from Parent Agent`, `Worked for ...`, `N files changed +X -Y` ve `[📄 Review]` satır içi diff çekmecesi).
-- **3'lü Özgün Karma 2D/2.5D Ofis (`web/office_sim.js`):** Üst barda sağdaki Ofis düğmesine (`#officeBtn`) tıklandığında açılan `960×540` HiDPI Canvas2D sahnesi; `pixel-agents` (meşe parke + safir lounge + damalı kafe), `claude-code-park` (`NEXUS CAMPUS` + 9'lu Kanca LED'leri + yüzen koyu aksiyon hapları + otomat + 16x16 sunucu kabini) ve `MuratifyAI` (canlı saat + `AKTİF/BİTEN/HOOK` KPI skorbordu + merkezi koridor) mimarilerini %100 telif-temiz prosedürel çizimle birleştirir.
+- **3'lü Özgün Karma 2D/2.5D Ofis (`web/public/office_sim.js`):** Üst barda sağdaki Ofis düğmesine (`#officeBtn`) tıklandığında açılan `960×540` HiDPI Canvas2D sahnesi; `pixel-agents` (meşe parke + safir lounge + damalı kafe), `claude-code-park` (`NEXUS CAMPUS` + 9'lu Kanca LED'leri + yüzen koyu aksiyon hapları + otomat + 16x16 sunucu kabini) ve `MuratifyAI` (canlı saat + `AKTİF/BİTEN/HOOK` KPI skorbordu + merkezi koridor) mimarilerini %100 telif-temiz prosedürel çizimle birleştirir.
 
 ## Model ve Düşünme Çabası (Thinking Effort) Değişince Bağlam Kopar mı?
 
@@ -77,7 +77,7 @@ Agent Observatory'nin adaptör mimarisi, oturum devamlılığını motor seviyes
 
 2. **Farklı Bir Motora Geçilirse (Örn. Claude'dan Codex'e):**
    - Farklı motorlar birbirlerinin yerel CLI süreçlerini veya gizli oturum veritabanlarını okuyamaz (`claude` session'ını `codex` bilemez).
-   - Bu durumda `web/context.js` devreye girer: Önceki sohbet turlarının, çalıştırılan araçların ve sonuçların akıllı bir kural tabanlı özetini (`<CONTEXT_SUMMARY>`) derler ve yeni motorun ilk istemine otomatik olarak iliştirir. Böylece kullanıcı sıfırdan başlamak zorunda kalmaz, yeni motor önceki bağlamı özet olarak devralır.
+   - Bu durumda `web/public/context.js` devreye girer: Önceki sohbet turlarının, çalıştırılan araçların ve sonuçların akıllı bir kural tabanlı özetini (`<CONTEXT_SUMMARY>`) derler ve yeni motorun ilk istemine otomatik olarak iliştirir. Böylece kullanıcı sıfırdan başlamak zorunda kalmaz, yeni motor önceki bağlamı özet olarak devralır.
 
 ## Güvenlik
 Bu sayfa bilgisayarında ajan çalıştırabildiği için sıkı korunur:
@@ -102,7 +102,7 @@ tarayıcı  <--SSE /stream (olaylar)--  serve.ts <--  SQLite olay deposu  <--  a
 ```
 Sayfa tek bir SSE bağlantısı açar ve `taskId`'ye göre olayları mesajlara dağıtır. Gönderme ile bağlantı arasında kaçan olaylar için kısa bir ara bellek vardır. `serve.ts` aynı sunucu olarak kalır; `web.ts` ona ek yol (`extra`) ve katı köken listesi verir.
 
-Dosyalar: `src/commands/web.ts` (sunucu ve motor tablosu), `web/index.html`, `web/app.css`, `web/app.js` (çerçevesiz, `innerHTML` ile ham metin basılmaz).
+Dosyalar: `web/server/web.ts` (sunucu ve motor tablosu), `web/public/index.html`, `web/public/app.css`, `web/public/app.js` (çerçevesiz, `innerHTML` ile ham metin basılmaz).
 
 ## Gerçek denemeler (2026-10-24)
 - Tarayıcıda OpenCode · Big Pickle seçilip "Reply with exactly: UI-OK" gönderildi: yanıt `UI-OK`, 4 sn.
@@ -113,13 +113,13 @@ Dosyalar: `src/commands/web.ts` (sunucu ve motor tablosu), `web/index.html`, `we
 - **Çok büyük klasörlerde** OpenCode takılabilir (denemede `Desktop\GitHub` kökünde yanıt metni gelmedi). Bu yüzden kök seçilemez, proje seçilir; yanıt gelmezse arayüz bunu bildirir.
 - Codex şu an kotası dolu olabilir; durum rozetinde görünür.
 - Geçmiş yalnızca bu tarayıcıda ve bu adreste (`127.0.0.1:8788`) saklanır; başka tarayıcıda veya portta görünmez. En çok 40 sohbet tutulur, araç çıktıları 2000 karaktere kısaltılır. Çalışırken (görev sürerken) sohbet değiştirilemez.
-- **Sunucuyu yeniden başlat:** Arayüz dosyaları (`web/`) her istekte diskten okunur, ama sunucu kodu (`web.ts`) bellekte kalır. `web.ts` değiştiyse (API, motor tablosu, dosya sunum kuralı) çalışan `observatory web` işlemini kapatıp yeniden başlat. Eski bir sunucu yeni dosyaları (`i18n.js`, `theme.js`...) 404 verir, `app.js` `ObsI18n is not defined` ile çöker ve arayüz boş görünür (2026-10-24'te yaşandı). Çözüm: sunucuyu yeniden başlat, sayfayı Ctrl+Shift+R ile yenile.
+- **Sunucuyu yeniden başlat:** Arayüz dosyaları (`web/public/`) her istekte diskten okunur, ama sunucu kodu (`web.ts`) bellekte kalır. `web.ts` değiştiyse (API, motor tablosu, dosya sunum kuralı) çalışan `observatory web` işlemini kapatıp yeniden başlat. Eski bir sunucu yeni dosyaları (`i18n.js`, `theme.js`...) 404 verir, `app.js` `ObsI18n is not defined` ile çöker ve arayüz boş görünür (2026-10-24'te yaşandı). Çözüm: sunucuyu yeniden başlat, sayfayı Ctrl+Shift+R ile yenile.
 - Eski sürümde kaydedilmiş sohbetlerin süre ve hata satırları sabit Türkçe metin olarak kalır (dil değişince çevrilmez); yeni sohbetler dile göre çevrilir.
 
 ## Çok dillilik (i18n) nasıl çalışır?
-i18next ile aynı kullanım biçimine sahip küçük bir katman (`web/i18n.js`): `t(anahtar, {ara_değer})`, `changeLanguage`, `on('languageChanged')`, `{{ad}}` ara değerleri, çoğul (`key_one` / `key_other`, `Intl.PluralRules`), yedek dil ve `data-i18n` bağlama. Bağımlılık eklenmedi: sunucunun sıkı CSP'si (`script-src 'self'`) dış kitaplık yüklemeye izin vermez.
+i18next ile aynı kullanım biçimine sahip küçük bir katman (`web/public/i18n.js`): `t(anahtar, {ara_değer})`, `changeLanguage`, `on('languageChanged')`, `{{ad}}` ara değerleri, çoğul (`key_one` / `key_other`, `Intl.PluralRules`), yedek dil ve `data-i18n` bağlama. Bağımlılık eklenmedi: sunucunun sıkı CSP'si (`script-src 'self'`) dış kitaplık yüklemeye izin vermez.
 
-- Metinler `web/lang-tr.js` ve `web/lang-en.js` dosyalarında. **Yeni dil eklemek:** `lang-xx.js` oluştur, `index.html`'e ekle, `i18n.js` içindeki `languages` listesine yaz.
+- Metinler `web/public/lang-tr.js` ve `web/public/lang-en.js` dosyalarında. **Yeni dil eklemek:** `lang-xx.js` oluştur, `index.html`'e ekle, `i18n.js` içindeki `languages` listesine yaz.
 - Sunucu hata yanıtları `code` taşır (ör. `no_write`, `cwd_forbidden`); arayüz bunu seçili dile çevirir. Motor notları ve model açıklamaları da çeviri anahtarı olarak gelir (`engines.claude.note`, `models.free`).
 - Model adları (Claude Sonnet 5.5, GPT-6 Astra...) özel isim olduğu için çevrilmez. Ajanın yanıtı kendi dilinde kalır.
 - `test/web_i18n.test.ts`: iki dilde aynı anahtarlar, kodda ve HTML'de kullanılan her anahtarın tanımlı olması, sunucu hata kodları ile motor ve model anahtarlarının çevirisi, ara değer, çoğul, dil değişimi.
@@ -130,10 +130,10 @@ o Windows Terminal sekmesi açar (süreç değil oturum devamı), bu ise `node-p
 
 | Parça | Dosya | Not |
 | :--- | :--- | :--- |
-| PTY merkezi | `src/commands/web_terminal.ts` | oturum başına PTY, 64 KB halka tampon, en fazla 4 oturum, 10 dk boşta kapatma |
-| Uçlar | `src/commands/web.ts` | `POST /api/terminal/open`, `POST /api/terminal/kill`, `GET` yükseltmesi `/api/terminal/ws` |
-| İstemci | `web/terminal.js` | xterm 6.0.0 + addon-fit, alt çekmece, `ResizeObserver` ile fit, kopmada yeniden bağlanma |
-| Vendor | `web/xterm.js`, `web/xterm.css`, `web/addon-fit.js` | derleme adımı yok; CSP `script-src 'self'` dış kitaplığa izin vermez |
+| PTY merkezi | `web/server/web_terminal.ts` | oturum başına PTY, 64 KB halka tampon, en fazla 4 oturum, 10 dk boşta kapatma |
+| Uçlar | `web/server/web.ts` | `POST /api/terminal/open`, `POST /api/terminal/kill`, `GET` yükseltmesi `/api/terminal/ws` |
+| İstemci | `web/public/terminal.js` | xterm 6.0.0 + addon-fit, alt çekmece, `ResizeObserver` ile fit, kopmada yeniden bağlanma |
+| Vendor | `web/public/xterm.js`, `web/public/xterm.css`, `web/public/addon-fit.js` | derleme adımı yok; CSP `script-src 'self'` dış kitaplığa izin vermez |
 
 **Güvenlik:** WS yükseltmesi normal HTTP zincirini atlar; bu yüzden jeton (`?token=`), `Origin` ve loopback denetimi hub içinde yapılır.
 `OBS_TERMINAL=0` terminali tümden kapatır; `OBS_TERMINAL=remote` eşleştirilmiş cihazlara da izin verir (varsayılan: yalnızca `127.0.0.1`).

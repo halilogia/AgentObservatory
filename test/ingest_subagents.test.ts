@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { SqliteStore } from '../src/core/sqlite_store.ts';
 import { startIngest } from '../src/ingest/index.ts';
-import { groupSessions, subagentsOf } from '../src/commands/web_sessions.ts';
 
 const SID = '024d25c1-eb9f-4ea6-b393-7be53dbd1624';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-sub-'));
@@ -56,17 +55,6 @@ const h2 = startIngest({ sources: ['claude'], activeMinutes: 60 * 24 * 365, back
 for (let i = 0; i < 12; i++) h2.tick();
 h2.stop();
 assert.strictEqual(store.getEventsForSession(SID).length, n, 'çift kayıt yok');
-
-// web: oturum listesi sayacı ve /api/session subs biçimi
-const rows = [{ task_id: parentId, session_id: SID, agent: 'claude', model: 'm', status: 'completed', prompt: 'araştır', start_time: 1, end_time: 9 }];
-const g = groupSessions(rows, 100, [{ session_id: SID, status: 'running', start_time: 50 }, { session_id: SID, status: 'completed', start_time: 40 }]);
-assert.strictEqual(g[0].subs, 2);
-assert.strictEqual(g[0].subsRunning, 1);
-assert.strictEqual(groupSessions(rows, 100)[0].subs, 0);
-const so = subagentsOf([{ task_id: subId, parent_task_id: parentId, agent: 'claude', model: 'm', status: 'completed', prompt: 'p', start_time: 1, end_time: 2 }], [{ task_id: subId, type: 'tool.invoked', data: '{"name":"Read"}', timestamp: 1 }, { task_id: 'baska', type: 'x', data: '{}', timestamp: 1 }]);
-assert.strictEqual(so.length, 1);
-assert.strictEqual(so[0].events.length, 1);
-assert.strictEqual(so[0].events[0].data.name, 'Read');
 
 // Tailing mode (backfill: false) with pre-existing parent file still links in-flight subagent via toolTurns pre-scan
 const sub2Id = 'ext_claude_sub_c3d4';

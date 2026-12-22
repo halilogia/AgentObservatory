@@ -1,7 +1,7 @@
 ﻿import { EventStore, globalStore } from '../core/event_store.ts';
 import { globalSqlite } from '../core/sqlite_store.ts';
 import type { TaskEvent } from '../core/types.ts';
-import { openWebPanel } from '../commands/web_opener.ts';
+import { openWebPanel } from '../commands/web_bridge.ts';
 import { openOfficeTui } from '../commands/office_opener.ts';
 import { startSchedulerDaemon, stopSchedulerDaemon } from '../core/scheduled_tasks.ts';
 import { hms, paint, printEvent, type ToolInfo } from './tui_format.ts';

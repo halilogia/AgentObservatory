@@ -111,7 +111,7 @@ AgentObservatory/
 │   └── observatory.js      # CLI binary entrypoint
 ├── src/
 │   ├── adapters/           # Engine adapters (Claude, Codex, Agy, OpenCode, Cline, LM Studio)
-│   ├── commands/           # CLI subcommands (chat, watch, run, web, mcp, doctor)
+│   ├── commands/           # CLI subcommands (serve, doctor, lease-gate, web bridge)
 │   ├── core/               # State machine, DAG scheduler, repo lease, worktree reconciler
 │   ├── features/           # Intelligent UI, mission contracts, specialists
 │   ├── ingest/             # Native stream, hook, and .jsonl file ingestion
@@ -121,8 +121,11 @@ AgentObservatory/
 │   ├── ui/                 # TUI components & renderer
 │   ├── cli.ts              # TypeScript CLI router
 │   └── index.ts            # Library exports
-├── web/                    # Web HUD & xterm.js frontend
-├── test/                   # Unit, adapter, web, and integration tests
+├── web/                    # Optional web module (core never imports it)
+│   ├── public/             # Web HUD & xterm.js frontend
+│   ├── server/             # HTTP routes, PTY hub, remote access
+│   └── test/               # Web tests (npm run test:web)
+├── test/                   # Core unit, adapter, and integration tests (npm test)
 ├── docs/                   # Architecture, wiki, and workflow diagrams
 └── screenshots/            # UI previews & demos
 ```

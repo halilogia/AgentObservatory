@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClaudeAdapter } from '../src/adapters/claude_adapter.ts';
@@ -128,22 +127,4 @@ test('Model and Thinking Effort Session Continuity across all CLI adapters', asy
     assert.ok(turn2.args.includes(sessionId));
     assert.ok(turn2.args.includes('--model') && turn2.args.includes('gemini-3.8-flash-high'));
   });
-});
-
-test('Web UI [+] Attach Menu & Elements Integrity', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
-
-  // Hantal projectBtn kaldırılmış olmalı
-  assert.ok(!html.includes('id="projectBtn"'), 'Hantal #projectBtn HTML içinden tamamen kaldırılmış olmalı');
-
-  // Yeni [+] düğmesi ve ekle menüsü bulunmalı
-  assert.ok(html.includes('id="attachBtn"'), '#attachBtn butonu bulunmalı');
-  assert.ok(html.includes('id="attachMenu"'), '#attachMenu menüsü bulunmalı');
-  assert.ok(html.includes('id="attachFiles"'), '#attachFiles öğesi bulunmalı');
-  assert.ok(html.includes('id="attachFolder"'), '#attachFolder öğesi bulunmalı');
-  assert.ok(html.includes('id="filePicker"'), '#filePicker dosya seçici bulunmalı');
-
-  // Önbellek kırıcı sürüm parametreleri bulunmalı
-  assert.ok(html.includes('/app.js?v='), 'app.js önbellek kırma parametresine sahip olmalı');
-  assert.ok(html.includes('/app.css?v='), 'app.css önbellek kırma parametresine sahip olmalı');
 });
