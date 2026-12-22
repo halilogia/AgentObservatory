@@ -39,11 +39,9 @@ export function acceptBranch(options: AcceptBranchOptions): AcceptanceGateResult
   const targetSha = getHeadSha(repoPath);
 
   const gateBranch = `observatory/gate-${crypto.randomBytes(6).toString('hex')}`;
-  const gatePath = path.resolve(repoPath, '..', '.observatory-worktrees', gateBranch.replaceAll('/', '-'));
-  let gateCreated = false;
+  let gatePath = '';
   try {
-    createWorktree(repoPath, gateBranch, gatePath, targetBranch);
-    gateCreated = true;
+    gatePath = createWorktree(repoPath, gateBranch, undefined, targetBranch).worktreePath;
     const merge = mergeBranch(gatePath, options.sourceBranch, 'observatory: acceptance gate candidate');
     if (!merge.success) {
       return { accepted: false, verificationPassed: false, merged: false, conflictFiles: merge.conflictFiles, error: merge.error };
@@ -77,7 +75,7 @@ export function acceptBranch(options: AcceptBranchOptions): AcceptanceGateResult
   } catch (error: any) {
     return { accepted: false, verificationPassed: false, merged: false, error: error.message };
   } finally {
-    if (gateCreated) removeWorktree(repoPath, gatePath, true);
+    if (gatePath) removeWorktree(repoPath, gatePath, true);
     try { deleteBranch(repoPath, gateBranch, true); } catch { /* gate branch may already be absent */ }
   }
 }

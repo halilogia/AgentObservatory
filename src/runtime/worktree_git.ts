@@ -1,8 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import type { WorktreeCreateResult, WorktreeInfo } from './worktree_types.ts';
+
+/** Default centralized root directory for isolated agent worktrees (outside project folders). */
+export function defaultWorktreeRoot(): string {
+  if (process.env.OBSERVATORY_WORKTREES_ROOT) {
+    return path.resolve(process.env.OBSERVATORY_WORKTREES_ROOT);
+  }
+  return path.join(os.homedir(), '.agent-observatory', 'worktrees');
+}
+
+/** Deponun kopya klasörü: `<kök>/<ad>-<özet>`. Aynı adlı dallar projeler arasında çakışmaz, temizlik başka projeye uzanmaz. */
+export function repoWorktreeDir(repoPath: string): string {
+  // Listenin ilk satırı her zaman ana depodur: alt klasörden veya kopyadan çağrılsa da aynı yere çıkar
+  const main = path.resolve(listWorktrees(repoPath)[0]?.worktreePath ?? repoPath);
+  const hash = crypto.createHash('sha1').update(main.toLowerCase()).digest('hex').slice(0, 8);
+  return path.join(defaultWorktreeRoot(), `${path.basename(main)}-${hash}`);
+}
 
 /** Rejects git refs/branches starting with '-' or containing control chars to prevent flag injection. */
 function assertSafeGitRef(ref: string, label = 'ref'): string {
@@ -144,11 +161,11 @@ export function createWorktree(
   const rootRepo = path.resolve(repoPath);
   const existingWorktrees = listWorktrees(rootRepo);
 
-  // Default targetDir is ../.observatory-worktrees/<branchName-sanitized>
+  // Default targetDir is <central root>/<repo>/<branch> (see repoWorktreeDir)
   const sanitizedName = safeBranch.replace(/[^a-zA-Z0-9_\-\.]/g, '_');
   const wtPath = targetDir
     ? path.resolve(targetDir)
-    : path.resolve(rootRepo, '..', '.observatory-worktrees', sanitizedName);
+    : path.join(repoWorktreeDir(rootRepo), sanitizedName);
 
   // Check if worktree directory already exists in active worktrees
   const existingWt = existingWorktrees.find(
@@ -248,8 +265,11 @@ export function removeWorktree(repoPath: string, worktreePath: string, force: bo
   const rootRepo = path.resolve(repoPath);
   const resolvedPath = path.resolve(worktreePath);
   const norm = (p: string) => path.resolve(p).toLowerCase();
-  const wtRoot = path.resolve(rootRepo, '..', '.observatory-worktrees');
-  const isUnderWtRoot = norm(resolvedPath).startsWith(norm(wtRoot) + path.sep);
+  const wtRoot = defaultWorktreeRoot();
+  const legacyWtRoot = path.resolve(rootRepo, '..', '.observatory-worktrees');
+  const isUnderWtRoot =
+    norm(resolvedPath).startsWith(norm(wtRoot) + path.sep) ||
+    norm(resolvedPath).startsWith(norm(legacyWtRoot) + path.sep);
   let isRegisteredWt = false;
   try {
     isRegisteredWt = listWorktrees(rootRepo).some(
@@ -284,6 +304,16 @@ export function removeWorktree(repoPath: string, worktreePath: string, force: bo
     runGit(rootRepo, ['worktree', 'prune']);
   } catch (pruneErr: any) {
     process.stderr.write(`[WorktreeManager] Worktree prune uyarısı: ${pruneErr.message}\n`);
+  }
+
+  // Remove the per-repo (or legacy .observatory-worktrees) parent directory if it was cleaned out
+  const parentDir = path.dirname(resolvedPath);
+  if ((path.basename(parentDir) === '.observatory-worktrees' || norm(path.dirname(parentDir)) === norm(wtRoot)) && fs.existsSync(parentDir)) {
+    try {
+      if (fs.readdirSync(parentDir).length === 0) {
+        fs.rmdirSync(parentDir);
+      }
+    } catch {}
   }
 }
 

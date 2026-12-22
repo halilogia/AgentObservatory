@@ -128,6 +128,15 @@ export class SqliteLeasesStore {
         }
       }
 
+      // Aynı kopyada iki yazar olmasın
+      if (input.mode === 'worktree' && input.worktreePath) {
+        const holder = this.ctx.prep("SELECT * FROM repo_leases WHERE status = 'active' AND mode = 'worktree' AND worktree_path = ? COLLATE NOCASE LIMIT 1").get(input.worktreePath) as any;
+        if (holder) {
+          this.ctx.db.exec('COMMIT;');
+          return { granted: false, lease: null, blockedBy: this.rowToRepoLease(holder) };
+        }
+      }
+
       const maxRow = this.ctx.prep('SELECT MAX(fencing_token) AS t FROM repo_leases WHERE repo_path = ?').get(repoPath) as any;
       const fencingToken = Number(maxRow?.t ?? 0) + 1;
 

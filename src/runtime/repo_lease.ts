@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { globalSqlite, canonicalRepoPath } from '../core/sqlite_store.ts';
 import type { RepoLease, RepoLeaseMode, SqliteStore } from '../core/sqlite_store.ts';
 import { WorktreeManager, globalWorktreeManager } from './worktree_manager.ts';
+import { runGit } from './worktree_git.ts';
 
 /** Görev başına lease isteği. 'auto': repoda başka yazıcı yoksa yerinde, varsa worktree. */
 export type RepoLeaseRequestMode = 'auto' | 'in_place' | 'worktree' | 'read_only';
@@ -56,7 +57,38 @@ export class RepoLeaseManager {
     const isGit = this.worktrees.isGitRepo(repoPath);
     const leaseRepoPath = isGit ? this.worktrees.mainRepoOf(repoPath) : repoPath;
 
-    if (mode === 'auto' || mode === 'in_place') {
+    // Zaten ayrı bir kopyada (ör. run_fleet) başlayan görev orada çalışır; ana deponun yazma hakkını tutmaz.
+    const ownWorktree = isGit ? this.linkedWorktreeOf(repoPath, leaseRepoPath) : null;
+    if (ownWorktree) {
+      const lease = this.store.acquireRepoLease({
+        repoPath: leaseRepoPath,
+        taskId: options.taskId,
+        agent: options.agent,
+        mode: 'worktree',
+        worktreePath: ownWorktree,
+        branch: this.worktrees.getCurrentBranch(repoPath),
+        baseSha: this.safeHeadSha(repoPath),
+        ttlMs,
+        now: options.now
+      });
+      if (lease.granted) {
+        return { granted: true, mode: 'worktree', cwd: repoPath, lease: lease.lease, worktreeCreated: false };
+      }
+      if (mode === 'in_place') {
+        return {
+          granted: false,
+          mode: 'in_place',
+          cwd: repoPath,
+          lease: null,
+          worktreeCreated: false,
+          reason: `Bu çalışma kopyasında başka bir görev yazıyor (task ${lease.blockedBy?.taskId ?? 'bilinmiyor'}).`,
+          blockedBy: lease.blockedBy
+        };
+      }
+      // Kopyada başka yazar var: aşağıda, kopyanın bulunduğu noktadan yeni bir kopya açılır
+    }
+
+    if (!ownWorktree && (mode === 'auto' || mode === 'in_place')) {
       const attempt = this.store.acquireRepoLease({
         repoPath: leaseRepoPath,
         taskId: options.taskId,
@@ -105,7 +137,8 @@ export class RepoLeaseManager {
     }
 
     // İzole çalışma: her zaman yeni worktree + kendi lease satırı.
-    const created = this.worktrees.createAgentWorktree(leaseRepoPath, options.taskId);
+    const baseSha = this.safeHeadSha(ownWorktree ?? leaseRepoPath);
+    const created = this.worktrees.createAgentWorktree(leaseRepoPath, options.taskId, ownWorktree ? baseSha ?? undefined : undefined);
     const canonicalWtPath = canonicalRepoPath(created.worktreePath);
     this.linkWorktreeDependencies(leaseRepoPath, canonicalWtPath);
     const lease = this.store.acquireRepoLease({
@@ -115,7 +148,7 @@ export class RepoLeaseManager {
       mode: 'worktree',
       worktreePath: canonicalWtPath,
       branch: created.branch,
-      baseSha: this.safeHeadSha(leaseRepoPath),
+      baseSha,
       ttlMs,
       now: options.now
     });
@@ -145,6 +178,12 @@ export class RepoLeaseManager {
       lease: lease.lease,
       worktreeCreated: created.created
     };
+  }
+
+  /** Klasör, ana deponun dışındaki kayıtlı bir kopyanın içindeyse o kopyanın kökü. */
+  private linkedWorktreeOf(repoPath: string, mainRepo: string): string | null {
+    const root = canonicalRepoPath(runGit(repoPath, ['rev-parse', '--show-toplevel']));
+    return root.toLowerCase() === canonicalRepoPath(mainRepo).toLowerCase() ? null : root;
   }
 
   /** 10 sn'de bir çağrılır; yanlış fencing token kabul edilmez. */

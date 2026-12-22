@@ -1,3 +1,4 @@
+import './isolate_worktrees.ts';
 import assert from 'node:assert';
 import { EventStore } from '../src/core/event_store.ts';
 import { createEvent } from '../src/core/types.ts';

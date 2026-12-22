@@ -1,3 +1,4 @@
+import './isolate_worktrees.ts';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';

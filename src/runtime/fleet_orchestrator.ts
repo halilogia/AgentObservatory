@@ -158,24 +158,8 @@ export class FleetOrchestrator {
 
     const activeWorktrees: Array<{ taskId: string; worktreePath: string; branch: string }> = [];
     try {
-    // 1. Prepare Worktrees
-    if (isolateWorktrees) {
-      try {
-        for (const t of options.tasks) {
-          const branch = t.branchName || `fleet/${fleetId}/${t.id}`;
-          const wtResult = this.worktreeManager.createWorktree(repoPath, branch, undefined, baseSha);
-          const exec = executions.get(t.id)!;
-          exec.worktreePath = wtResult.worktreePath;
-          exec.branch = branch;
-          activeWorktrees.push({ taskId: t.id, worktreePath: wtResult.worktreePath, branch });
-        }
-      } catch (wtErr) {
-        for (const wt of activeWorktrees) {
-          try { this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true); } catch {}
-        }
-        throw wtErr;
-      }
-    }
+    // 1. Worktrees are allocated lazily inside runSingleTask() once a task acquires a slot,
+    //    so skipped/blocked tasks never leave empty worktrees behind.
 
     // 2. Event-driven DAG Execution Engine (no wave barrier)
     const completedTasks = new Set<string>();
@@ -197,6 +181,22 @@ export class FleetOrchestrator {
 
       const releaseSlot = await this.resourceBroker.acquireSlot();
       exec.status = 'running';
+
+      if (isolateWorktrees) {
+        try {
+          const branch = def.branchName || `fleet/${fleetId}/${def.id}`;
+          const wtResult = this.worktreeManager.createWorktree(repoPath, branch, undefined, baseSha);
+          exec.worktreePath = wtResult.worktreePath;
+          exec.branch = branch;
+          activeWorktrees.push({ taskId: def.id, worktreePath: wtResult.worktreePath, branch });
+        } catch (wtErr: any) {
+          exec.status = 'failed';
+          exec.error = `Worktree oluşturulamadı: ${wtErr.message}`;
+          failedTasks.add(taskId);
+          releaseSlot();
+          return;
+        }
+      }
 
       try {
         const targetCwd = exec.worktreePath || repoPath;
@@ -333,15 +333,45 @@ export class FleetOrchestrator {
       });
     }
 
-    // 4. Cleanup task worktrees if requested and successful
+    // 4. Cleanup task worktrees if requested and successful; on partial/failed runs,
+    //    still remove clean/untouched worktrees so empty copies never pile up.
     if (options.cleanupWorktreesOnSuccess !== false && allSuccessful && fleetStatus === 'completed' && isolateWorktrees) {
       for (const wt of activeWorktrees) {
         this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true);
       }
     } else if ((!allSuccessful || fleetStatus !== 'completed') && isolateWorktrees && activeWorktrees.length > 0) {
-      process.stderr.write(
-        `[FleetOrchestrator] Bazı görevler tamamlanamadı. ${activeWorktrees.length} izole worktree inceleme için bırakıldı. 'observatory fix' komutu ile öksüz worktree'leri otomatik kurtarabilirsiniz.\n`
-      );
+      let keptCount = 0;
+      let removedCount = 0;
+      for (const wt of activeWorktrees) {
+        let isCleanAndUntouched = false;
+        try {
+          const statusOut = execFileSync('git', ['status', '--porcelain'], {
+            cwd: wt.worktreePath,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true
+          }).trim();
+          const headSha = this.worktreeManager.getHeadSha(wt.worktreePath);
+          isCleanAndUntouched = statusOut.length === 0 && headSha === baseSha;
+        } catch {
+          isCleanAndUntouched = false;
+        }
+        if (isCleanAndUntouched) {
+          try {
+            this.worktreeManager.removeWorktree(repoPath, wt.worktreePath, true);
+            removedCount++;
+          } catch {
+            keptCount++;
+          }
+        } else {
+          keptCount++;
+        }
+      }
+      if (keptCount > 0 || removedCount > 0) {
+        process.stderr.write(
+          `[FleetOrchestrator] Bazı görevler tamamlanamadı. ${removedCount} dokunulmamış worktree temizlendi, ${keptCount} çalışma içeren worktree inceleme için bırakıldı. 'observatory fix' komutu ile öksüz worktree'leri otomatik kurtarabilirsiniz.\n`
+        );
+      }
     }
 
     return {

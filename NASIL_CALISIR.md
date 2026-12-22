@@ -127,7 +127,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 | Yol | İçerik |
 |---|---|
 | `~/.observatory/observatory.sqlite` | Bütün görev ve oturum kayıtları |
-| `~/.observatory/worktrees/` | Ajanların ayrı çalışma kopyaları |
+| `~/.agent-observatory/worktrees/` | Ajanların ayrı çalışma kopyaları, proje başına bir klasör |
 | `~/.agent-observatory/` | Web ayarları, zamanlanmış görevler |
 
 ## Kodda ne nerede?

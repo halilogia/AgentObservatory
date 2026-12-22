@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { globalSqlite, canonicalRepoPath } from '../core/sqlite_store.ts';
 import type { ReconcileOptions, ReconcileSummary } from './worktree_types.ts';
-import { removeWorktree, runGit } from './worktree_git.ts';
+import { defaultWorktreeRoot, removeWorktree, repoWorktreeDir, runGit } from './worktree_git.ts';
 
 /**
  * Discovers directories containing `.observatory-worktrees` across given roots or parent workspaces.
@@ -36,6 +36,11 @@ export function discoverWorktreeRoots(customRoots?: string[]): string[] {
   if (customRoots && customRoots.length > 0) {
     for (const r of customRoots) {
       checkAndAdd(r);
+      // Belirli depo istendi: merkezî kökte yalnız o deponun klasörüne bakılır, diğer projelere dokunulmaz
+      try {
+        const own = repoWorktreeDir(r);
+        if (fs.existsSync(own)) results.add(own);
+      } catch { /* git deposu değil */ }
     }
     return Array.from(results);
   }
@@ -72,10 +77,13 @@ export function discoverWorktreeRoots(customRoots?: string[]): string[] {
     current = parent;
   }
 
-  // 3. Environment override if provided
-  if (process.env.OBSERVATORY_WORKTREES_ROOT) {
-    checkAndAdd(process.env.OBSERVATORY_WORKTREES_ROOT);
-  }
+  // 3. Centralized root: one subdirectory per repository
+  const centralRoot = defaultWorktreeRoot();
+  try {
+    for (const entry of fs.readdirSync(centralRoot, { withFileTypes: true })) {
+      if (entry.isDirectory()) results.add(path.join(centralRoot, entry.name));
+    }
+  } catch { /* henüz hiç kopya açılmadı */ }
 
   return Array.from(results);
 }
@@ -196,6 +204,8 @@ export function reconcileOrphans(options: ReconcileOptions = {}): ReconcileSumma
         continue;
       }
       if (!stat.isDirectory()) continue;
+      // Depo klasörleri kopya değildir; .git'leri yok diye ölü sayılıp silinmesin
+      if (path.resolve(wtDir).toLowerCase() === defaultWorktreeRoot().toLowerCase() && !fs.existsSync(path.join(wtPath, '.git'))) continue;
 
       summary.totalFound++;
 
