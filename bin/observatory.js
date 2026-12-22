@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const cliTs = path.join(__dirname, '..', 'src', 'cli.ts');
+// Git kancası her commit'te çalışır: kapı, CLI'nin tamamını (ve npm bağımlılıklarını) yüklemeden açılır.
+const entry = process.argv[2] === 'lease-gate' ? ['commands', 'lease_gate_entry.ts'] : ['cli.ts'];
+const cliTs = path.join(__dirname, '..', 'src', ...entry);
 const args = ['--disable-warning=ExperimentalWarning', '--experimental-strip-types', cliTs, ...process.argv.slice(2)];
 
 const child = spawn(process.execPath, args, {

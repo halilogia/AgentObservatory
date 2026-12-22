@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { evaluateLeaseGate, installLeaseHooks, gitRoot, defaultHookCommand } from '../runtime/lease_gate.ts';
+import { BLOCK_EXIT_CODE, evaluateLeaseGate, installLeaseHooks, gitRoot, defaultHookCommand } from '../runtime/lease_gate.ts';
 
 function flagValue(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -9,7 +9,7 @@ function flagValue(args: string[], name: string): string | undefined {
 /**
  * `observatory lease-gate [--hook|--status|--install] [--repo <yol>] [--json]`
  *
- * --hook    : git kancasının çağırdığı mod; ihlalde 1 döner (fail-open hatalarda 0).
+ * --hook    : git kancasının çağırdığı mod; ihlalde BLOCK_EXIT_CODE döner (fail-open hatalarda 0).
  * --status  : kararı yazdırır, hiçbir şeyi engellemez.
  * --install : pre-commit + pre-push kancalarını kurar (var olanı yedekleyip zincirler).
  */
@@ -53,7 +53,7 @@ export function runLeaseGate(args: string[]): void {
 
   if (json) {
     console.log(JSON.stringify(result, null, 2));
-    if (mode === 'hook' && result.decision === 'block') process.exitCode = 1;
+    if (mode === 'hook' && result.decision === 'block') process.exitCode = BLOCK_EXIT_CODE;
     return;
   }
 
@@ -71,6 +71,6 @@ export function runLeaseGate(args: string[]): void {
   if (result.decision === 'block') {
     console.error('  Bekle ya da bilinçli atla: OBSERVATORY_LEASE_BYPASS=1 git commit ...');
     console.error('  Lease durumu: observatory lease-gate --status');
-    if (mode === 'hook') process.exitCode = 1;
+    if (mode === 'hook') process.exitCode = BLOCK_EXIT_CODE;
   }
 }

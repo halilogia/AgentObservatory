@@ -152,3 +152,18 @@ test('lease gate: kurulu kanca gerçek git commit ini canlı lease varken redded
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('lease gate: araç taşınmış ya da çöküyorsa commit engellenmez, uyarı yazılır', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'observatory-gate-broken-'));
+  try {
+    const repo = makeRepo(tempRoot);
+    installLeaseHooks(repo, `node "${path.join(tempRoot, 'yok', 'observatory.js')}"`);
+    fs.writeFileSync(path.join(repo, 'd.txt'), 'd\n');
+    execFileSync('git', ['add', 'd.txt'], { cwd: repo, stdio: 'ignore' });
+    const run = spawnSync('git', ['commit', '-m', 'arac yok'], { cwd: repo, encoding: 'utf8', shell: false });
+    assert.equal(run.status, 0, `kapı aracı yokken commit geçmeli: ${run.stderr}`);
+    assert.match(`${run.stdout}${run.stderr}`, /kapı çalıştırılamadı/);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});

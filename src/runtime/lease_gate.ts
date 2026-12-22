@@ -19,6 +19,11 @@ export interface LeaseGateResult {
 }
 
 export const HOOK_MARKER = '# observatory-lease-gate';
+/**
+ * Yalnız gerçek "engelle" kararının çıkış kodu. Kanca başka hiçbir kodu (araç taşınmış,
+ * bağımlılık eksik, çökme) ihlal saymaz; aksi halde fail-open kuralı kanca katmanında bozulur.
+ */
+export const BLOCK_EXIT_CODE = 75;
 const HOOKS = ['pre-commit', 'pre-push'] as const;
 
 function defaultDbPath(): string {
@@ -169,7 +174,13 @@ function hookScript(observatoryCommand: string): string {
     '  rc=$?',
     '  if [ "$rc" -ne 0 ]; then exit "$rc"; fi',
     'fi',
-    `exec ${observatoryCommand} lease-gate --hook`,
+    `${observatoryCommand} lease-gate --hook`,
+    'rc=$?',
+    `if [ "$rc" -eq ${BLOCK_EXIT_CODE} ]; then exit 1; fi`,
+    'if [ "$rc" -ne 0 ]; then',
+    '  echo "[lease-gate] UYARI: kapı çalıştırılamadı (kod $rc), izin verildi. Onarım: observatory lease-gate --install" >&2',
+    'fi',
+    'exit 0',
     ''
   ].join('\n');
 }
