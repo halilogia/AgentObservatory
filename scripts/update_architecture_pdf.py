@@ -20,7 +20,7 @@ if sys.platform == "win32":
         sys.stderr.write(f"[WARN] Failed to reconfigure stdout encoding: {enc_err}\n")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-REPO_PDF = REPO_ROOT / "AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.pdf"
+REPO_PDF = REPO_ROOT / "docs" / "AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.pdf"
 DESKTOP_LNK = Path(os.path.expanduser("~")) / "Desktop" / "AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.lnk"
 DESKTOP_OLD_PDF = Path(os.path.expanduser("~")) / "Desktop" / "AgentObservatory_Tum_Dosyalar_Mimari_Rehberi.pdf"
 
