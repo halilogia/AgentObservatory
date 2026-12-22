@@ -107,7 +107,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 
 ### 6. Yalnızca belirli durumda işe yarayanlar
 
-- **Zamanlanmış görevler:** Terminal çalıştırır ve listeler, ama yeni görev yalnızca web'den eklenir.
+- **Zamanlanmış görevler:** Yalnız web'den eklenir; `watch`, `daemon` veya web açıkken çalışır. **Bugün yalnız Claude için kullanılabilir** ve bütün onayları kapatarak çalıştırır. Antigravity ve OpenCode seçilirse iş yapılmaz ama "başarılı" yazılır; Codex için de geçersiz bir bayrak kullanılır.
 - **Otonom kuyruk:** Projede `data/autonomous_queue.json` ve `tools/autonomous_orchestrator.py` varsa çalışır.
 - **Tercih öğrenme (taste):** `~/.gemini/config/taste_worker.py` dosyasına bağlıdır.
 
