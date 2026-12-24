@@ -7,6 +7,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Antigravity çaba listesi (2026-12-24):** Antigravity çaba listesine `xhigh` eklendi.
+
+- **Ajana iş verme düzeltmeleri (2026-12-24):** Salt okunur görev yazma sırasını tutmaz; önceden aynı anda verilen yazma işi ayrı kopyaya düşüyordu. Rapor ayrı kopyayı yazar. `run` komutu `--effort` alır, agy'de `max` yerine `xhigh` gönderilir.
+
+- **Antigravity MCP izni bildirimi (2026-12-24):** Antigravity'ye MCP aracı izni olmadığı da baştan söylenir; önceden tek bir MCP denemesi görevi düşürüyordu.
+
 - **Antigravity daha az iş düşürür (2026-12-22):** Kabuk izni yokken bu baştan söylenir; önceden gereksiz tek bir komut denemesi bütün görevi başarısız yapıyordu.
 
 - **Gizli bilgi süzme (2026-12-22):** API anahtarı, şifre ve özel anahtar biçimleri olay deposuna `***` olarak yazılır (`src/core/redact.ts`).

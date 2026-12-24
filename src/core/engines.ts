@@ -53,7 +53,7 @@ export const ENGINES: EngineDef[] = [
     // Modeller çalışma anında yerel sunucudan okunur; sunucu kapalıysa bu yedek satır görünür ama motor "kurulu değil" sayılır.
     models: [{ id: '', label: 'LM Studio (yerel sunucu)', sub: 'models.local' }] },
   // Kimlikler `agy models` çıktısındaki taban adlardır; çaba ayrı verilir (--effort).
-  { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: true, efforts: ['low', 'medium', 'high'],
+  { id: 'agy', team: 'mavi', label: 'Antigravity (agy)', color: '#4285F4', write: true, efforts: ['low', 'medium', 'high', 'xhigh'],
     note: 'engines.agy.note',
     models: [
       { id: 'gemini-4-hydrogen', label: 'Gemini Hydrogen', sub: 'models.agy' },

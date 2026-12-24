@@ -37,8 +37,8 @@ export function mapAgyUsage(u: Record<string, any>): Record<string, number> {
   };
 }
 
-/** Reddedilen tek bir kabuk komutu agy'ye bütün işi bıraktırır; baştan söylenince dosya araçlarıyla bitirir. */
-export const AGY_NO_SHELL_NOTE = '\n\n[Observatory: Bu oturumda kabuk komutu izni yok; tek bir komut denemesi bile görevi düşürür. Yalnız dosya okuma, arama ve düzenleme araçlarını kullan. İş komut gerektiriyorsa çalıştırmayı deneme, yanıtında belirt.]';
+/** Reddedilen tek bir kabuk komutu veya MCP çağrısı agy'ye bütün işi bıraktırır; baştan söylenince dosya araçlarıyla bitirir. */
+export const AGY_NO_SHELL_NOTE = '\n\n[Observatory: Bu oturumda kabuk komutu ve MCP aracı izni yok; tek bir deneme bile görevi düşürür. Yalnız yerleşik dosya okuma, arama ve düzenleme araçlarını kullan; call_mcp_tool çağırma, kuralların hafıza araçlarını istese bile atla. İş komut gerektiriyorsa çalıştırmayı deneme, yanıtında belirt.]';
 
 export class AgyAdapter extends BaseAdapter {
   constructor() {
@@ -68,7 +68,7 @@ export class AgyAdapter extends BaseAdapter {
 
     // Model adı çabayı zaten taşıyorsa (ör. gemini-4-carbon-low) ikinci kez verilmez
     if (opts.effort && !/-(low|medium|high|xhigh)$/.test(opts.model ?? '')) {
-      args.push('--effort', opts.effort);
+      args.push('--effort', opts.effort === 'max' ? 'xhigh' : opts.effort); // agy 'max' kabul etmez
     }
 
     return {

@@ -33,6 +33,11 @@ export function formatTaskReport(summary: any, detailed: boolean = false): strin
   }
   report.push(ids);
 
+  // Çağıran, değişikliği ana klasörde aramasın
+  if (/[\\/]\.agent-observatory[\\/]worktrees[\\/]/.test(String(summary.cwd ?? ''))) {
+    report.push(`- **Ayrı çalışma kopyası**: \`${summary.cwd}\` (değişiklikler ana klasörde değil; \`accept_worktree\` ile birleştir)`);
+  }
+
   if (summary.usage && summary.usage.totalTokens > 0) {
     const u = summary.usage;
     report.push(`- **Token**: Girdi: ${formatTokens(u.inputTokens)} · Önbellek: ${formatTokens(u.cachedTokens)} · Çıktı: ${formatTokens(u.outputTokens)} · Akıl Yürütme: ${formatTokens(u.reasoningTokens)}`);

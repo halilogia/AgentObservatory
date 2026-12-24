@@ -104,6 +104,7 @@ export class EventStore extends EventEmitter {
         }
         task.prompt = event.data.prompt || task.prompt;
         task.model = event.data.model || task.model;
+        task.cwd = event.data.cwd || task.cwd;
         break;
 
       case 'tool.invoked':

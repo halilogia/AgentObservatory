@@ -63,6 +63,7 @@ async function main(): Promise<void> {
     const timeoutFlag = take('--timeout');
     const leaseFlag = take('--lease');
     const modelFlag = take('--model');
+    const effortFlag = take('--effort');
     const readOnly = rest.includes('--read-only') && rest.splice(rest.indexOf('--read-only'), 1).length > 0;
     const sep = rest.indexOf('--');
     if (sep >= 0) rest.splice(sep, 1);
@@ -84,6 +85,7 @@ async function main(): Promise<void> {
         timeoutSeconds: Number(timeoutFlag) > 0 ? Number(timeoutFlag) : 300,
         sandbox: readOnly ? 'read-only' : 'workspace-write',
         model: modelFlag,
+        effort: effortFlag,
         repoLease: leaseFlag as any
       });
       console.log('\n' + paint('bold', 'Nihai Yanıt:'));

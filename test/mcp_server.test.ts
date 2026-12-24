@@ -27,6 +27,9 @@ assert.ok(report.includes('task-mcp-test'), 'Görev ID raporda yer almalı');
 assert.ok(report.includes('src/file1.ts'), 'Değiştirilen dosya raporda yer almalı');
 assert.ok(report.includes('Test yanıt metni'), 'Yanıt metni raporda yer almalı');
 
+assert.ok(!report.includes('Ayrı çalışma kopyası'));
+assert.ok(formatTaskReport({ ...summary, cwd: 'C:\\u\\.agent-observatory\\worktrees\\p\\t' }).includes('Ayrı çalışma kopyası'), 'Ayrı kopya raporda belirtilmeli');
+
 console.log('✔ mcp_server.test.ts başarıyla geçti!');
 
 // Exercise the advertised schema and both handlers over a real stdio connection.

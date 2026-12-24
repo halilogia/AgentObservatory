@@ -40,6 +40,8 @@ for (const skip of [false, true]) {
   assert.doesNotMatch(argsOf(adapter, o) + argsOf(new ClaudeAdapter(), o), /dangerously/);
 }
 assert.match(argsOf(adapter, { model: 'gemini-4-carbon', effort: 'low' }), /--effort low/);
+assert.match(argsOf(adapter, { model: 'gemini-4-neon', effort: 'max' }), /--effort xhigh/, 'agy max kabul etmez');
+assert.match(argsOf(adapter, {}), /call_mcp_tool çağırma/);
 assert.doesNotMatch(argsOf(adapter, { model: 'gemini-4-carbon-low', effort: 'high' }), /--effort/);
 
 // izin yüzünden boş biten görev başarı sayılmaz

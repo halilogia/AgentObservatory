@@ -120,7 +120,7 @@ export class AgentRunner {
         repoPath: validatedCwd,
         taskId,
         agent: adapter.name,
-        mode: options.repoLease ?? 'auto'
+        mode: options.repoLease ?? (options.sandbox === 'read-only' ? 'read_only' : 'auto') // okuyan görev yazma hakkını tutmaz
       });
       if (!decision.granted) {
         throw new Error(decision.reason || `Repo yazma izni alınamadı: ${validatedCwd}`);
@@ -243,7 +243,7 @@ export class AgentRunner {
       resetInactivity();
 
       // Lease kalp atışı: çökme/TTL durumunda sahiplik sessizce devredilmesin diye fencing token ile tazelenir.
-      const leaseHeartbeat: NodeJS.Timeout | null = options.repoLease === 'off'
+      const leaseHeartbeat: NodeJS.Timeout | null = !leaseId
         ? null
         : setInterval(() => {
             if (!globalRepoLeaseManager.heartbeat(taskId)) {

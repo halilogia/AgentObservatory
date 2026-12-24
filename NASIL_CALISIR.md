@@ -63,7 +63,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 
 ### 2. Güvenlik ve düzen (kendiliğinden çalışır)
 
-- **Tek yazar kuralı:** Aynı depoda ikinci bir ajan yazmak isterse ona otomatik ayrı kopya (worktree) açılır. İki ajan birbirinin dosyasını ezmez.
+- **Tek yazar kuralı:** Aynı depoda ikinci bir ajan yazmak isterse ona otomatik ayrı kopya (worktree) açılır. İki ajan birbirinin dosyasını ezmez. Salt okunur görev yazma sırasını tutmaz. Rapor, işin ayrı kopyada kaldığını yazar.
 - **Commit kapısı:** Kurulduğu depolarda, başka bir ajan yazarken commit ve push'u durdurur.
 - **Süre sınırı:** Görev 30 dakikada (terminalden `run` ile 5 dakikada) veya **10 dakika hiç çıktı gelmezse** kapatılır.
 - **Hesap yedeği:** Claude veya Antigravity hesabının kotası dolarsa ve kayıtlı başka hesap varsa iş onunla sürer.
@@ -84,7 +84,7 @@ Hepsi `node bin/observatory.js <komut>` biçiminde çalışır.
 | Komut | Ne yapar |
 |---|---|
 | `chat` | Tam ekran sohbet; ajanı ve modeli içeriden seçersin |
-| `run` | Tek görev: `run codex "testleri çalıştır"`. Seçenekler: `--read-only`, `--model`, `--cwd`, `--timeout`, `--lease` |
+| `run` | Tek görev: `run codex "testleri çalıştır"`. Seçenekler: `--read-only`, `--model`, `--effort`, `--cwd`, `--timeout`, `--lease` |
 | `watch` | Canlı olay akışı |
 | `tree` | Görevleri ağaç olarak gösterir |
 | `sessions`, `inspect`, `wait` | Oturum seçer / tek görevi açar / bitmesini bekler |
