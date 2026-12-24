@@ -123,9 +123,10 @@ export function registerTaskTools(server: any, globalRunner: any, globalSqlite: 
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Reasoning effort level for agents that support it (low, medium, high, xhigh, max).'),
       model: z.string().optional().describe('Optional model override. For OpenCode, pass a model ID returned by opencode models (example: opencode/deepseek-v4.1-flash-free).'),
       account: z.string().optional().describe('Optional named account from the multi-account pool (for agy or claude).'),
+      share_workspace: z.boolean().optional().default(false).describe('Swarm use: work directly in cwd alongside other writers instead of an isolated worktree. Only when every worker owns different files.'),
       stop_hook: z.string().optional().describe('Optional shell command to execute automatically when task finishes (stop-hook callback)')
     },
-    async ({ agent, prompt, cwd, session_id, dangerously_skip_permissions, sandbox, timeout_seconds, parent_task_id, effort, model, account, stop_hook }: any) => {
+    async ({ agent, prompt, cwd, session_id, dangerously_skip_permissions, sandbox, timeout_seconds, parent_task_id, effort, model, account, share_workspace, stop_hook }: any) => {
       try {
         const validatedCwd = validateCwd(cwd);
         const { taskId, promise } = globalRunner.startTask({
@@ -139,7 +140,8 @@ export function registerTaskTools(server: any, globalRunner: any, globalSqlite: 
           timeoutSeconds: typeof timeout_seconds === 'number' ? timeout_seconds : 1800,
           effort,
           model,
-          account
+          account,
+          repoLease: share_workspace && sandbox !== 'read-only' ? 'off' : undefined
         });
 
         promise.then((summary: any) => {

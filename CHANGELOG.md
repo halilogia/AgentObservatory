@@ -7,6 +7,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [Unreleased]
 
+- **Swarm için ortak klasör (2026-12-25):** `start_task` artık `share_workspace` alır. Farklı dosyaların sahibi olan ajanlar aynı klasörde birlikte yazar, ayrı kopya açılmaz. Claude Code'daki `/swarm` becerisi bunu kullanır.
+
 - **Antigravity çaba listesi (2026-12-24):** Antigravity çaba listesine `xhigh` eklendi.
 
 - **Ajana iş verme düzeltmeleri (2026-12-24):** Salt okunur görev yazma sırasını tutmaz; önceden aynı anda verilen yazma işi ayrı kopyaya düşüyordu. Rapor ayrı kopyayı yazar. `run` komutu `--effort` alır, agy'de `max` yerine `xhigh` gönderilir.

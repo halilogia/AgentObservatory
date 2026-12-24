@@ -1,9 +1,9 @@
 # Devir notu
 
-Son güncelleme: 2026-12-24
+Son güncelleme: 2026-12-25
 
 ## Durum
-- Claude Code uygun işleri `run_agent` / `start_task` ile Antigravity'ye kendiliğinden verir. Model ve çaba tablosu ortak `CLAUDE.md` içinde, "Antigravity'ye iş verme" bölümünde.
+- Claude Code işi yalnız kullanıcı `/swarm` yazınca Antigravity ajanlarına böler (`~/.claude/skills/swarm/SKILL.md`). Görsel üretimi ayrıca `agy` ile yapılır.
 - Canlı denendi: Neon salt okunur incelerken Helium aynı depoda yerinde yazdı.
 
 ## Bilinen sınırlar
@@ -11,5 +11,5 @@ Son güncelleme: 2026-12-24
 - Her çağrı en az 20 bin token girdi harcar, küçük işte verimsizdir.
 - `agy` en fazla `xhigh` çaba kabul eder, `max` otomatik `xhigh` olur.
 
-## Sırada
-- Birkaç gün gerçek kullanımda hangi işlerin iyi veya kötü sonuç verdiğine bakılıp tablo ayarlanacak.
+## Denendi veya vazgeçildi
+- Claude'un her uygun işi kendiliğinden Antigravity'ye vermesi: kullanıcı istemedi, 2026-12-25'te kaldırıldı.

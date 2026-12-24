@@ -48,7 +48,7 @@ Ayrı bir yapay zekâ hesabı veya API anahtarı gerekmez; kurulu programların 
 | Araç | Ne yapar |
 |---|---|
 | `run_agent` | İşi verir, bitene kadar bekler, raporu döner |
-| `start_task` | İşi arka planda başlatır, hemen görev numarası döner |
+| `start_task` | İşi arka planda başlatır, hemen görev numarası döner. `share_workspace: true` ile aynı klasörde birden çok ajan yazar (Claude'daki `/swarm`, her ajanın dosyaları ayrı olmalı) |
 | `get_task`, `wait_task` | Görevin durumuna bakar / bitmesini bekler |
 | `cancel_task` | Görevi ve açtığı tüm süreçleri kapatır |
 | `list_tasks`, `list_agent_sessions` | Son görevleri ve devam edilebilecek oturumları listeler |
