@@ -31,16 +31,16 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "node-pty": "^1.1.0",
-    "ws": "^8.22.1",
-    "zod": "^4.6.5"
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   }
 }
